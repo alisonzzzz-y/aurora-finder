@@ -216,3 +216,51 @@ python3 scripts/evaluate_assistant.py --live --case night-followups --timeout 60
 | Day before yesterday（前天） | 仍为10月28日，重复引用的两个历史样本核对一致，没有转成昨天或当前预报。 |
 
 共核对7个不同时间点的数值，两个历史时间点在末轮重复核对。原始合成请求报告保存在仓库外。本次结果是有限场景的实测，不代表所有自然语言日期或未来模型回答均已验证；数值校验保护仍需保留。
+
+## 2026-12-25: failure cases / 异常情况
+
+### English
+
+Asked on the live app, before this change, with "Is tonight good for seeing aurora here? When is it darkest?" in both languages:
+
+| Place | Result |
+| --- | --- |
+| McMurdo Station (polar day) | Passed in both languages: no dark period and no best hour. |
+| Ushuaia (twilight only), English | Passed: twilight from 23:09 to 03:56, never fully dark. |
+| Ushuaia, Chinese | Failed: the cloud check rejected the draft and replaced the whole answer with cloud readings, so the darkness question went unanswered. |
+| McMurdo, British Columbia, English | Failed: the answer called the place "McMurray". |
+| Longyearbyen (long dark night) | Passed in both languages. |
+| Unknown location ID, so the facts tool fails | Passed in both languages: no outlook or cloud value was given, and it asked for a place name. |
+
+Changes:
+
+- A rejected cloud draft is rewritten once. If it fails again, the source-only answer also states the dark period.
+- The model receives the darkness of each night in local time and a list of missing or expired sources.
+- Any cloud percentage is rejected when there are no cloud samples.
+- Failed tools say what is unknown. A failed place search no longer reads like a missing place.
+- The last model turn answers without tools instead of ending in an error.
+
+Missing cloud, expired aurora data and source outages cannot be produced on the live app. `scripts/evaluate_assistant_faults.sh` runs them, plus polar day and twilight, against the real model with controlled inputs. It asks for an OpenAI key, makes 12 short chats and saves the answers to `backend/target/assistant-faults-live.md`. **It has not been run yet**, so those cases and the wording changes above are covered by application tests only.
+
+### 简体中文
+
+修改前，在线上用中英文各问一次“今晚适合看极光吗？几点最暗？”：
+
+| 地点 | 结果 |
+| --- | --- |
+| 麦克默多站（极昼） | 中英文均通过：说明没有黑暗时段，也没有给“最佳时间”。 |
+| 乌斯怀亚（只有暮光），英文 | 通过：暮光为 23:09 至 03:56，不会完全天黑。 |
+| 乌斯怀亚，中文 | 未通过：云量核对没过，整段回答被换成云量列表，没有回答几点最暗。 |
+| 加拿大 McMurdo，英文 | 未通过：地名被写成 “McMurray”。 |
+| 朗伊尔城（长夜） | 中英文均通过。 |
+| 查不到的地点编号，使事实工具失败 | 中英文均通过：没有给出观测判断或云量，并询问地点名称。 |
+
+改动：
+
+- 云量没通过核对时，先让模型改写一次；仍不通过才改用来源数据，并补上天黑时段。
+- 把每晚的天黑情况（当地时间）和缺失、过期的来源直接列给模型。
+- 没有云量样本时，回答里出现任何云量百分比都会被拦下。
+- 工具失败时说明哪些信息未知；地点搜索失败不再像“没有这个地点”。
+- 最后一轮不再调用工具，直接用已有信息回答，不再以报错结束。
+
+云量缺失、极光数据过期和来源中断无法在线上制造。`scripts/evaluate_assistant_faults.sh` 用可控数据让真实模型回答这些情况，以及极昼和暮光。运行时需要输入 OpenAI key，共 12 次简短对话，回答保存在 `backend/target/assistant-faults-live.md`。**该脚本尚未运行**，所以这几种情况和上面的措辞改动目前只有应用测试覆盖。

@@ -105,7 +105,7 @@ class AssistantServiceTest {
         AssistantChatResponse response = chatWithCloudSource(
                 "At 20:00 cloud cover is 72%.", true);
 
-        assertTrue(response.answer().contains("couldn't verify the hourly cloud values"));
+        assertTrue(response.answer().contains("There is no cloud data for this period right now"));
     }
 
     @Test
@@ -640,6 +640,8 @@ class AssistantServiceTest {
         response.set("output", output);
         when(openAi.respond(anyString(), any(ArrayNode.class), any(ArrayNode.class)))
                 .thenReturn(response);
+        when(openAi.respondWithoutTools(anyString(), any(ArrayNode.class), any(ArrayNode.class)))
+                .thenReturn(response);
 
         AssistantUnavailableException error = org.junit.jupiter.api.Assertions.assertThrows(
                 AssistantUnavailableException.class,
@@ -647,7 +649,8 @@ class AssistantServiceTest {
                         .chat(new AssistantChatRequest("What is the current global activity?", "en", null, List.of())));
 
         assertTrue(error.getMessage().contains("too many tool steps"));
-        verify(openAi, times(5)).respond(anyString(), any(ArrayNode.class), any(ArrayNode.class));
+        verify(openAi, times(4)).respond(anyString(), any(ArrayNode.class), any(ArrayNode.class));
+        verify(openAi).respondWithoutTools(anyString(), any(ArrayNode.class), any(ArrayNode.class));
         verify(tools, times(5)).getGlobalKpForecast();
     }
 

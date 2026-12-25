@@ -42,6 +42,15 @@ public class OpenAiAssistantProvider {
     }
 
     public JsonNode respond(String instructions, ArrayNode input, ArrayNode tools) {
+        return respond(instructions, input, tools, "auto");
+    }
+
+    /** Asks for a final answer from the evidence already gathered; the model cannot call another tool. */
+    public JsonNode respondWithoutTools(String instructions, ArrayNode input, ArrayNode tools) {
+        return respond(instructions, input, tools, "none");
+    }
+
+    private JsonNode respond(String instructions, ArrayNode input, ArrayNode tools, String toolChoice) {
         if (apiKey.isBlank()) {
             throw new AssistantUnavailableException("The AI assistant is not configured yet.");
         }
@@ -51,7 +60,7 @@ public class OpenAiAssistantProvider {
         payload.put("instructions", instructions);
         payload.set("input", input);
         payload.set("tools", tools);
-        payload.put("tool_choice", "auto");
+        payload.put("tool_choice", toolChoice);
         payload.put("parallel_tool_calls", false);
         payload.put("store", false);
         payload.put("max_output_tokens", 2400);
