@@ -5,7 +5,7 @@ import unittest
 import urllib.error
 from unittest.mock import patch
 
-from smoke_production import DEFAULT_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS, SmokeCheck
+from smoke_production import DEFAULT_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS, WAKE_ATTEMPTS, SmokeCheck
 
 
 class SmokeCheckTest(unittest.TestCase):
@@ -93,6 +93,29 @@ class SmokeCheckTest(unittest.TestCase):
             report = check.run()
         self.assertFalse(report["passed"])
         self.assertFalse(any(path.startswith("/api/v1/facts/") for path in seen))
+
+    def test_a_sleeping_instance_is_given_time_to_start(self):
+        check = SmokeCheck("https://api.example")
+        slow = {"status": None, "error": "timeout", "duration_ms": 65000}
+        awake = {"status": 200, "body": {"status": "UP"}, "duration_ms": 50000}
+        with patch.object(check, "get_json", side_effect=[slow, awake]):
+            health = check.check_health()
+        self.assertNotIn("error", health)
+        self.assertEqual(2, health["wake_attempts"])
+        self.assertEqual(115000, health["wake_wait_ms"])
+
+    def test_waiting_for_a_sleeping_instance_is_bounded(self):
+        check = SmokeCheck("https://api.example")
+        slow = {"status": None, "error": "timeout", "duration_ms": 65000}
+        with patch.object(check, "get_json", return_value=slow) as request:
+            self.assertEqual("timeout", check.check_health()["error"])
+        self.assertEqual(WAKE_ATTEMPTS, request.call_count)
+
+    def test_a_real_health_failure_is_not_retried(self):
+        check = SmokeCheck("https://api.example")
+        with patch.object(check, "get_json", return_value={"status": 500, "error": "http_error"}) as request:
+            self.assertEqual("http_error", check.check_health()["error"])
+        self.assertEqual(1, request.call_count)
 
     def test_health_must_be_up(self):
         check = SmokeCheck("https://api.example")
