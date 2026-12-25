@@ -6,13 +6,17 @@ import com.aurora.observation.record.RunRecordStore;
 import com.aurora.observation.record.RunRecordUnavailableException;
 import com.aurora.observation.service.*;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.CannotCreateTransactionException;
 
 import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class ObservationControllerTest {
@@ -27,29 +31,46 @@ class ObservationControllerTest {
             null, null, null, null, null, null);
 
     @Test
-    void servesFactsWhenTheRunRecordDatabaseIsUnavailable() {
-        when(records.begin("PAGE_FACTS", 42L)).thenThrow(new RunRecordUnavailableException(new RuntimeException("down")));
+    void returnsTheRunIdOfASavedRecord() {
         when(facts.forLocation(42)).thenReturn(result);
+        when(records.recordPage(eq(42L), any(), eq(result))).thenReturn("run-1");
+
+        assertEquals("run-1", controller.facts(42).runId());
+        verify(history).capture(result);
+    }
+
+    @Test
+    void anUnreachableDatabaseIsTriedOnlyOnceAndDoesNotHideTheFacts() {
+        when(facts.forLocation(42)).thenReturn(result);
+        when(records.recordPage(eq(42L), any(), eq(result))).thenThrow(
+                new RunRecordUnavailableException(new CannotCreateTransactionException("down")));
 
         var response = controller.facts(42);
 
         assertEquals(result.generatedAtUtc(), response.generatedAtUtc());
         assertNull(response.runId());
-        verify(records, never()).recordFacts(any(), any());
+        verifyNoInteractions(history);
+    }
+
+    @Test
+    void aRejectedRecordStillAllowsTheHistorySnapshot() {
+        when(facts.forLocation(42)).thenReturn(result);
+        when(records.recordPage(eq(42L), any(), eq(result))).thenThrow(
+                new RunRecordUnavailableException(new DataIntegrityViolationException("rejected")));
+
+        assertNull(controller.facts(42).runId());
         verify(history).capture(result);
     }
 
     @Test
-    void dropsTheRunIdWhenEvidenceCannotBeSaved() {
+    void aFailedLookupIsRecordedAndKeepsItsOriginalError() {
+        var original = new IllegalStateException("source failed");
+        when(facts.forLocation(42)).thenThrow(original);
         when(records.begin("PAGE_FACTS", 42L)).thenReturn("run-1");
-        when(facts.forLocation(42)).thenReturn(result);
-        doThrow(new RunRecordUnavailableException(new RuntimeException("down"))).when(records).recordFacts("run-1", result);
+        doThrow(new RunRecordUnavailableException(new RuntimeException("down"))).when(records).finish("run-1", "FAILED");
 
-        var response = controller.facts(42);
-
-        assertNull(response.runId());
+        assertSame(original, assertThrows(IllegalStateException.class, () -> controller.facts(42)));
         verify(records).finish("run-1", "FAILED");
-        verify(records, never()).finish("run-1", "COMPLETED");
-        verify(records, never()).finish(anyString(), eq("RUNNING"));
+        verifyNoInteractions(history);
     }
 }

@@ -14,6 +14,8 @@ import urllib.request
 
 DEFAULT_TIMEOUT_SECONDS = 65
 MAX_TIMEOUT_SECONDS = 90
+# A sleeping free-tier instance took 115 seconds to answer when measured, longer than one request may wait.
+WAKE_ATTEMPTS = 3
 
 
 class SmokeCheck:
@@ -43,7 +45,8 @@ class SmokeCheck:
             )
             result = {"status": None, "error": category, "error_detail": str(reason)[:200]}
         except (TimeoutError, OSError) as error:
-            category = "timeout" if isinstance(error, TimeoutError) else "network_error"
+            timed_out = isinstance(error, TimeoutError) or "timed out" in str(error)
+            category = "timeout" if timed_out else "network_error"
             result = {"status": None, "error": category, "error_detail": str(error)[:200]}
         result["duration_ms"] = round(1000 * (time.monotonic() - started))
         return result
@@ -191,8 +194,21 @@ class SmokeCheck:
                     result["_body"] = body
         return result
 
+    def check_health(self):
+        """Allow a sleeping instance to start. Only timeouts are retried, so a real failure is reported at once."""
+        waited = 0
+        for attempt in range(1, WAKE_ATTEMPTS + 1):
+            health = self.check("/actuator/health", dict, lambda body: body.get("status") == "UP")
+            if health.get("error") != "timeout" or attempt == WAKE_ATTEMPTS:
+                break
+            waited += health.get("duration_ms", 0)
+        if attempt > 1:
+            health["wake_attempts"] = attempt
+            health["wake_wait_ms"] = waited + health.get("duration_ms", 0)
+        return health
+
     def run(self):
-        checks = [self.check("/actuator/health", dict, lambda body: body.get("status") == "UP")]
+        checks = [self.check_health()]
         query = urllib.parse.urlencode({"q": "Dublin"})
         locations = self.check("/api/v1/locations?" + query, list, keep_body=True)
         checks.append(locations)
