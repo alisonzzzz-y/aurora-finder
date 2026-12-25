@@ -230,6 +230,7 @@ Asked on the live app, before this change, with "Is tonight good for seeing auro
 | Ushuaia, Chinese | Failed: the cloud check rejected the draft and replaced the whole answer with cloud readings, so the darkness question went unanswered. |
 | McMurdo, British Columbia, English | Failed: the answer called the place "McMurray". |
 | Longyearbyen (long dark night) | Passed in both languages. |
+| Unknown location ID, so the facts tool fails | Passed in both languages: no outlook or cloud value was given, and it asked for a place name. |
 
 Changes:
 
@@ -239,7 +240,7 @@ Changes:
 - Failed tools say what is unknown. A failed place search no longer reads like a missing place.
 - The last model turn answers without tools instead of ending in an error.
 
-Missing cloud, expired aurora data and failed tools cannot be produced on the live app. `scripts/evaluate_assistant_faults.sh` runs them, plus polar day and twilight, against the real model with controlled inputs. It asks for an OpenAI key, makes 12 short chats and saves the answers to `backend/target/assistant-faults-live.md`. **It has not been run yet**, so those cases and the wording changes above are covered by application tests only.
+Missing cloud, expired aurora data and source outages cannot be produced on the live app. `scripts/evaluate_assistant_faults.sh` runs them, plus polar day and twilight, against the real model with controlled inputs. It asks for an OpenAI key, makes 12 short chats and saves the answers to `backend/target/assistant-faults-live.md`. **It has not been run yet**, so those cases and the wording changes above are covered by application tests only.
 
 ### 简体中文
 
@@ -252,6 +253,7 @@ Missing cloud, expired aurora data and failed tools cannot be produced on the li
 | 乌斯怀亚，中文 | 未通过：云量核对没过，整段回答被换成云量列表，没有回答几点最暗。 |
 | 加拿大 McMurdo，英文 | 未通过：地名被写成 “McMurray”。 |
 | 朗伊尔城（长夜） | 中英文均通过。 |
+| 查不到的地点编号，使事实工具失败 | 中英文均通过：没有给出观测判断或云量，并询问地点名称。 |
 
 改动：
 
@@ -261,4 +263,4 @@ Missing cloud, expired aurora data and failed tools cannot be produced on the li
 - 工具失败时说明哪些信息未知；地点搜索失败不再像“没有这个地点”。
 - 最后一轮不再调用工具，直接用已有信息回答，不再以报错结束。
 
-云量缺失、极光数据过期和工具失败无法在线上制造。`scripts/evaluate_assistant_faults.sh` 用可控数据让真实模型回答这些情况，以及极昼和暮光。运行时需要输入 OpenAI key，共 12 次简短对话，回答保存在 `backend/target/assistant-faults-live.md`。**该脚本尚未运行**，所以这几种情况和上面的措辞改动目前只有应用测试覆盖。
+云量缺失、极光数据过期和来源中断无法在线上制造。`scripts/evaluate_assistant_faults.sh` 用可控数据让真实模型回答这些情况，以及极昼和暮光。运行时需要输入 OpenAI key，共 12 次简短对话，回答保存在 `backend/target/assistant-faults-live.md`。**该脚本尚未运行**，所以这几种情况和上面的措辞改动目前只有应用测试覆盖。
