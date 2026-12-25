@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.List;
 
 @RestController
@@ -79,44 +80,33 @@ public class ObservationController {
     @GetMapping("/facts/{locationId}")
     public ObservationFactsResponse facts(@PathVariable long locationId) {
         // Run records are an audit trail. A database outage must not hide the place's source facts.
-        String runId = beginRecord(locationId);
+        Instant startedAt = Instant.now();
         ObservationFactsResponse result;
         try {
             result = facts.forLocation(locationId);
         } catch (RuntimeException failure) {
-            finishRecord(runId, "FAILED");
+            recordFailedLookup(locationId);
             throw failure;
         }
-        if (runId != null) {
-            try {
-                records.recordFacts(runId, result);
-                records.finish(runId, "COMPLETED");
-            } catch (RunRecordUnavailableException failure) {
-                log.error("Page facts were served without a complete run record.", failure);
-                finishRecord(runId, "FAILED");
-                runId = null;
-            }
+        String runId = null;
+        boolean databaseReachable = true;
+        try {
+            runId = records.recordPage(locationId, startedAt, result);
+        } catch (RunRecordUnavailableException failure) {
+            log.error("Page facts are being served without a run record.", failure);
+            databaseReachable = !failure.connectionFailed();
         }
-        history.capture(result);
+        if (databaseReachable) history.capture(result);
         return new ObservationFactsResponse(result.generatedAtUtc(), result.outlook(), result.auroraActivity(),
                 result.cloudForecast(), result.solarDarkness(), result.coverage(), result.sourceStatus(), runId, result.viewingConditions());
     }
 
-    private String beginRecord(long locationId) {
+    private void recordFailedLookup(long locationId) {
         try {
-            return records.begin("PAGE_FACTS", locationId);
+            String runId = records.begin("PAGE_FACTS", locationId);
+            if (runId != null) records.finish(runId, "FAILED");
         } catch (RunRecordUnavailableException failure) {
-            log.error("Page facts are being served without a run record.", failure);
-            return null;
-        }
-    }
-
-    private void finishRecord(String runId, String status) {
-        if (runId == null) return;
-        try {
-            records.finish(runId, status);
-        } catch (RunRecordUnavailableException failure) {
-            log.warn("Run record {} could not be marked {}.", runId, status);
+            log.warn("A failed page lookup could not be recorded.");
         }
     }
 

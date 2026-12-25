@@ -341,7 +341,7 @@ export function AuroraMap({ data, forecastError, forecastLoading, activityPoints
     }
     const loadTimeout = window.setTimeout(() => {
       if (!keyRejected) {
-        setMapError('The map could not finish loading. Check the browser console or try reloading the page.')
+        setMapError('The map could not finish loading. Reload the page to try again.')
       }
     }, 20_000)
     instance.once('load', () => {
@@ -397,7 +397,7 @@ export function AuroraMap({ data, forecastError, forecastLoading, activityPoints
         keyRejected = true
         setMapError('MapTiler rejected this key. Check its allowed website origins and usage quota.')
       } else if (!instance.loaded() && !keyRejected) {
-        setMapError('The base map could not load. Check the browser console for the failed request.')
+        setMapError('The base map could not load. Reload the page to try again.')
       }
     })
     return () => {

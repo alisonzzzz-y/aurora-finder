@@ -13,6 +13,8 @@ final class RetryingDriverDataSource extends DriverManagerDataSource {
             Properties properties = new Properties();
             properties.setProperty("connectTimeout", "5000");
             properties.setProperty("socketTimeout", "15000");
+            // The database is in another data centre, so send each batch of rows in one round trip.
+            properties.setProperty("rewriteBatchedStatements", "true");
             setConnectionProperties(properties);
         }
     }

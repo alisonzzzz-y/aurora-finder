@@ -114,6 +114,43 @@ class JdbcRunRecordStoreTest {
     }
 
     @Test
+    void savesAPageLookupInOneStepWithTheSameEvidence() {
+        JdbcTemplate jdbc = jdbc("jdbc:h2:mem:pagerecord;DB_CLOSE_DELAY=-1");
+        Flyway.configure().dataSource(jdbc.getDataSource()).locations(migrations()).load().migrate();
+        JdbcRunRecordStore records = store(jdbc, NOW);
+        String separate = records.begin("PAGE_FACTS", 2964574L);
+        records.recordFacts(separate, facts());
+        records.finish(separate, "COMPLETED");
+
+        RunRecord view = records.find(records.recordPage(2964574L, NOW.minusSeconds(2), facts())).orElseThrow();
+
+        RunRecord expected = records.find(separate).orElseThrow();
+        assertEquals(NOW.minusSeconds(2), view.createdAtUtc());
+        assertEquals(NOW, view.completedAtUtc());
+        assertEquals("PAGE_FACTS", view.kind());
+        assertEquals("COMPLETED", view.resultStatus());
+        assertEquals("NOT_VALIDATED", view.ruleStatus());
+        assertEquals("OVERLAPS", view.coverageStatus());
+        assertEquals(expected.nights(), view.nights());
+        assertEquals(expected.sources(), view.sources());
+    }
+
+    @Test
+    void aPageRecordIsNotLeftHalfSaved() {
+        JdbcTemplate jdbc = jdbc("jdbc:h2:mem:pagerollback;DB_CLOSE_DELAY=-1");
+        Flyway.configure().dataSource(jdbc.getDataSource()).locations(migrations()).load().migrate();
+        jdbc.execute("DROP TABLE evaluation_source");
+        JdbcRunRecordStore records = store(jdbc, NOW);
+
+        var failure = assertThrows(RunRecordUnavailableException.class,
+                () -> records.recordPage(2964574L, NOW, facts()));
+
+        assertFalse(failure.connectionFailed());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM evaluation_run", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM evaluation_night", Integer.class));
+    }
+
+    @Test
     void productionConfigurationSelectsCompatibleMigrations() throws Exception {
         DriverManagerDataSource dataSource = (DriverManagerDataSource) jdbc(
                 "jdbc:h2:mem:configuredrecords;DB_CLOSE_DELAY=-1").getDataSource();
@@ -187,6 +224,8 @@ class JdbcRunRecordStoreTest {
     void databaseFailureIsAnExplicitErrorRatherThanAnObservationGrade() {
         JdbcTemplate jdbc = jdbc("jdbc:h2:tcp://127.0.0.1:1/missing");
         assertThrows(RunRecordUnavailableException.class, () -> store(jdbc, NOW).begin("PAGE_FACTS", 1L));
+        assertTrue(assertThrows(RunRecordUnavailableException.class,
+                () -> store(jdbc, NOW).recordPage(1L, NOW, facts())).connectionFailed());
     }
 
     private String migrations() {
@@ -204,7 +243,8 @@ class JdbcRunRecordStoreTest {
             admin.execute("CREATE DATABASE " + schema);
             mysqlSchemas.add(schema);
             String scopedUrl = mysqlUrl.replaceFirst("/[^/?]+(?=\\?|$)", "/" + schema);
-            return new JdbcTemplate(new DriverManagerDataSource(scopedUrl,
+            // The production data source, so its batching settings are tested against real MySQL.
+            return new JdbcTemplate(new RetryingDriverDataSource(scopedUrl,
                     System.getenv("TEST_MYSQL_USER"), System.getenv("TEST_MYSQL_PASSWORD")));
         });
     }
