@@ -18,6 +18,9 @@ final class HourlyCloudClaims {
     private static final Pattern PERCENT = Pattern.compile("([0-9]+(?:\\.[0-9]+)?)\\s*[%％]");
     private static final Pattern PERCENT_RANGE = Pattern.compile(
             "(?i)([0-9]+(?:\\.[0-9]+)?)\\s*[%％]?\\s*(?:-|–|—|~|～|to|and|至|到|和)\\s*([0-9]+(?:\\.[0-9]+)?)\\s*[%％]");
+    private static final Pattern SENTENCE_END = Pattern.compile("[。！？]|[.!?](?=\\s)");
+    private static final Pattern CLOUD_PERCENT = Pattern.compile(
+            "(?i)(?:cloud|overcast|云)[^。！？!?\\n%％]{0,40}?\\d\\s*[%％]|\\d\\s*[%％][^。！？!?\\n%％]{0,15}?(?:cloud|云)");
     private static final int MAX_DISTANCE = 60;
 
     /** A single local time, or an inclusive local time range, with the percentages stated for it. */
@@ -43,11 +46,19 @@ final class HourlyCloudClaims {
             if (i + 1 < times.size()) segmentEnd = Math.min(segmentEnd, times.get(i + 1).start());
             int newline = text.indexOf('\n', last.end());
             if (newline >= 0) segmentEnd = Math.min(segmentEnd, newline);
+            // A percentage in the next sentence does not belong to this hour.
+            Matcher sentenceEnd = SENTENCE_END.matcher(text).region(last.end(), segmentEnd);
+            if (sentenceEnd.find()) segmentEnd = sentenceEnd.start();
             List<BigDecimal> values = values(text.substring(last.end(), segmentEnd));
             if (values.isEmpty()) continue;
             claims.add(new Claim(first.start(), hour(first), last == first ? null : hour(last), values));
         }
         return claims;
+    }
+
+    /** Whether the answer states any cloud percentage, with or without an hour. */
+    static boolean statesCloudPercentage(String answer) {
+        return CLOUD_PERCENT.matcher(answer).find();
     }
 
     private static List<BigDecimal> values(String segment) {

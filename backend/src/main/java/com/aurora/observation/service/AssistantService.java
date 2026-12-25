@@ -88,9 +88,32 @@ public class AssistantService {
             preserving the source decimal values and local date. Use at most three samples from the requested night. When summarizing an interval with a
             numeric range, include its lowest and highest available values; do not omit hourly dips or peaks to
             make the trend smoother. Prefer a few exact hour/value examples when the interval is not clearly defined.
+            assistantDarkness states how dark each night gets in local time; use it instead of raw solar thresholds.
+            DARK means the Sun is below -12 degrees in the listed intervals. TWILIGHT_ONLY means the listed intervals
+            are only twilight and the sky never gets fully dark. NEVER_DARK means there is no dark period at all, so
+            aurora cannot reasonably be viewed that night whatever the activity or clouds; say this first and do not
+            offer a best hour. UNKNOWN means darkness could not be calculated. Give darkestLocalTime only when present.
+            sourceGaps lists sources that are missing or out of date for this answer. Name each gap that matters to the
+            question. For an EXPIRED aurora forecast, say the last model forecast has ended, give its end time, and do
+            not call current activity low, high or quiet. When cloud data is missing, give no cloud percentage and do
+            not describe the sky as clear or cloudy. Still answer the parts that other sources support, and do not
+            recommend going out or staying home from incomplete evidence.
+            A tool result with status unavailable is a temporary failure, not a finding: never report it as no such
+            place, no aurora, no warnings or quiet conditions. Do not call the same failed tool again in this answer.
+            Say what could not be read and suggest trying again in a few minutes.
+            Write place names exactly as the tools return them. A Chinese answer may use the place's usual Chinese
+            name. Never replace a name with a similar one or add a region the tool did not return.
             Before finishing an hourly cloud summary, check that you have not assigned conflicting percentages to
             the same local hour. Do not append a correction that contradicts an earlier value; if you cannot give
             a consistent summary, say so and direct the user to the local cloud forecast chart.
+            """;
+
+    private static final String CLOUD_REWRITE = """
+            The application could not match the cloud values in that draft with the source samples. Rewrite the whole
+            answer to the user's question and keep the parts about darkness and aurora activity. Copy cloud values
+            only from localSamples, each written as HH:mm: X%. Put darkness times in a sentence of their own without
+            percentages. If localSamples is empty, say cloud data is missing and give no cloud percentage.
+            Do not mention this check.
             """;
 
     private final OpenAiAssistantProvider openAi;
@@ -168,8 +191,12 @@ public class AssistantService {
         input.add(message("user", userMessage.toString()));
 
         boolean retriedIncomplete = false;
+        boolean retriedClouds = false;
         for (int turn = 0; turn < MAX_MODEL_TURNS; turn++) {
-            JsonNode response = openAi.respond(INSTRUCTIONS, input, toolDefinitions);
+            // The last turn must answer from the evidence gathered so far instead of failing after another tool call.
+            boolean lastTurn = turn == MAX_MODEL_TURNS - 1;
+            JsonNode response = lastTurn ? openAi.respondWithoutTools(INSTRUCTIONS, input, toolDefinitions)
+                    : openAi.respond(INSTRUCTIONS, input, toolDefinitions);
             if ("incomplete".equals(response.path("status").asText())) {
                 if (!retriedIncomplete && "max_output_tokens".equals(response.path("incomplete_details").path("reason").asText())) {
                     retriedIncomplete = true;
@@ -198,12 +225,16 @@ public class AssistantService {
                 }
                 List<Location> choices = toolContext.latestCandidates.size() > 1
                         ? toolContext.latestCandidates : List.of();
-                if (hasConflictingCorrectedCloudValues(answer)) {
-                    String examples = sourceCloudExamples(toolContext, "zh".equalsIgnoreCase(request.language()));
-                    answer = inconsistentCloudAnswer("zh".equalsIgnoreCase(request.language()), !examples.isEmpty()) + examples;
-                } else if (hasUnsupportedHourlyCloudValues(answer, toolContext)) {
-                    String examples = sourceCloudExamples(toolContext, "zh".equalsIgnoreCase(request.language()));
-                    answer = unverifiedCloudAnswer("zh".equalsIgnoreCase(request.language()), !examples.isEmpty()) + examples;
+                boolean conflicting = hasConflictingCorrectedCloudValues(answer);
+                if (conflicting || hasUnsupportedHourlyCloudValues(answer, toolContext)
+                        || statesCloudsWithoutSource(answer, toolContext)) {
+                    if (!retriedClouds && !lastTurn) {
+                        // One rewrite keeps the rest of the answer, such as darkness or activity.
+                        retriedClouds = true;
+                        input.add(message("user", CLOUD_REWRITE));
+                        continue;
+                    }
+                    answer = sourceOnlyAnswer(toolContext, conflicting, "zh".equalsIgnoreCase(request.language()));
                 }
                 Long selectedLocationId = choices.isEmpty() && toolContext.localFacts.size() == 1
                         ? toolContext.localFacts.keySet().iterator().next()
@@ -213,6 +244,23 @@ public class AssistantService {
             }
         }
         throw new AssistantUnavailableException("The AI assistant used too many tool steps.");
+    }
+
+    /** With no usable cloud samples, any cloud percentage in the answer is made up. */
+    private boolean statesCloudsWithoutSource(String answer, ToolContext context) {
+        return context.cloudFactsRequested && !context.historyRead
+                && context.cloudWindows.values().stream().allMatch(window -> window.points().isEmpty())
+                && HourlyCloudClaims.statesCloudPercentage(answer);
+    }
+
+    private String sourceOnlyAnswer(ToolContext context, boolean conflicting, boolean chinese) {
+        String examples = sourceCloudExamples(context, chinese);
+        boolean hasReadings = context.cloudWindows.values().stream().anyMatch(window -> !window.points().isEmpty());
+        if (!examples.isEmpty() && !hasReadings) {
+            return (chinese ? "目前没有这段时间的云量数据，所以无法给出云量。"
+                    : "There is no cloud data for this period right now, so I can't give cloud cover.") + examples;
+        }
+        return (conflicting ? inconsistentCloudAnswer(chinese, hasReadings) : unverifiedCloudAnswer(chinese, hasReadings)) + examples;
     }
 
     private boolean hasConflictingCorrectedCloudValues(String answer) {
@@ -309,6 +357,11 @@ public class AssistantService {
             summary.append("\n\n").append(place.name()).append(", ").append(place.country());
             if (window.localDate() != null) summary.append(" · ").append(window.localDate());
             summary.append(" · ").append(place.timezone()).append("\n");
+            if (window.localDate() != null) {
+                AssistantDarkness.nights(context.localFacts.get(place.id()), window.localDate()).stream()
+                        .map(night -> AssistantDarkness.sentence(night, chinese)).filter(line -> !line.isEmpty())
+                        .forEach(line -> summary.append(line).append("\n"));
+            }
             if (window.points().isEmpty()) {
                 summary.append(chinese ? "所请求时段没有可用的云量预报。" : "No cloud forecast is available for the requested window.");
                 continue;
@@ -473,7 +526,7 @@ public class AssistantService {
         } catch (RuntimeException error) {
             ObjectNode failure = objectMapper.createObjectNode();
             failure.put("status", "unavailable");
-            failure.put("message", safeToolError(error));
+            failure.put("message", safeToolError(call.path("name").asText(), error));
             output.put("output", failure.toString());
         }
         recordToolEvidence(call, output, context);
@@ -527,9 +580,9 @@ public class AssistantService {
             case "get_local_night_facts" -> {
                 long locationId = requiredPositiveLong(arguments, "location_id");
                 requirePermittedLocation(locationId, context);
+                context.cloudFactsRequested = true;
                 ObservationFactsResponse facts = tools.getLocalNightFacts(locationId);
                 records.recordFacts(context.runId, facts);
-                context.cloudFactsRequested = true;
                 if (facts != null) context.localFacts.put(locationId, facts);
                 List<LocalDate> availableDates = facts == null || facts.outlook() == null
                         || facts.outlook().nights() == null
@@ -561,6 +614,7 @@ public class AssistantService {
             case "get_local_history" -> {
                 long locationId = requiredPositiveLong(arguments, "location_id");
                 requirePermittedLocation(locationId, context);
+                context.historyRead = true;
                 yield tools.getLocalHistory(locationId, LocalDate.parse(requiredText(arguments, "local_date")));
             }
             case "get_global_kp_forecast" -> tools.getGlobalKpForecast();
@@ -589,11 +643,33 @@ public class AssistantService {
         selected.set("localSamples", objectMapper.valueToTree(AssistantCloudEvidence.localSamples(window)));
         selected.put("windowMeaning", "Local noon to next noon for a requested night, or the next three hours for current conditions. Only future source samples are included; gaps are unknown.");
         result.set("assistantCloudWindow", selected);
+        result.set("assistantDarkness", objectMapper.valueToTree(AssistantDarkness.nights(facts, window.localDate())));
+        result.set("sourceGaps", sourceGaps(facts));
         // The page still receives all three nights. The assistant only sees the selected weather evidence.
         if (result.path("cloudForecast").path("data") instanceof ObjectNode cloudData) {
             cloudData.set("cloudForecast", objectMapper.valueToTree(window.points()));
         }
         return result;
+    }
+
+    /** Names missing or outdated sources in one place, with the local end time of an expired aurora forecast. */
+    private ArrayNode sourceGaps(ObservationFactsResponse facts) {
+        ArrayNode gaps = objectMapper.createArrayNode();
+        addGap(gaps, "aurora", facts.auroraActivity(), facts);
+        addGap(gaps, "clouds", facts.cloudForecast(), facts);
+        addGap(gaps, "darkness", facts.solarDarkness(), facts);
+        return gaps;
+    }
+
+    private void addGap(ArrayNode gaps, String source, com.aurora.observation.dto.SourceFact<?> fact, ObservationFactsResponse facts) {
+        if (fact != null && fact.status() == com.aurora.observation.dto.FactFetchStatus.CURRENT) return;
+        ObjectNode gap = gaps.addObject();
+        gap.put("source", source);
+        gap.put("status", fact == null || fact.status() == null ? "UNAVAILABLE" : fact.status().name());
+        if (fact != null && fact.status() == com.aurora.observation.dto.FactFetchStatus.EXPIRED && fact.sourceForecastAtUtc() != null) {
+            gap.put("forecastEndedLocalTime", fact.sourceForecastAtUtc().atZone(ZoneId.of(facts.outlook().location().timezone()))
+                    .format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME));
+        }
     }
 
     private String extractText(JsonNode output) {
@@ -629,14 +705,22 @@ public class AssistantService {
         return value;
     }
 
-    private String safeToolError(Exception error) {
+    private String safeToolError(String tool, Exception error) {
         if (error instanceof LocationNotFoundException) return "The selected location was not found.";
         if (error instanceof AssistantCloudEvidence.RequestedDateMismatchException mismatch) return mismatch.getMessage();
         if (error instanceof java.time.format.DateTimeParseException) return "Use a local date in YYYY-MM-DD format.";
         if (error instanceof UnsupportedNightDateException unsupported) {
             return "That local date is outside the available window. Available dates: " + unsupported.availableDates();
         }
-        return "The requested source data is currently unavailable.";
+        if (error instanceof InvalidLocationRequestException) return "Use a place name between 2 and 80 characters.";
+        return switch (tool) {
+            case "search_places" -> "Place search is currently unavailable. This does not mean the place does not exist. "
+                    + "Ask the user to try again shortly.";
+            case "get_local_night_facts" -> "Local facts for this place are currently unavailable, so its clouds, darkness "
+                    + "and aurora activity are all unknown. Global tools may still work.";
+            case "get_active_geomagnetic_warnings" -> "Warnings are currently unavailable. This does not mean there are none.";
+            default -> "The requested source data is currently unavailable. This says nothing about actual conditions.";
+        };
     }
 
     private static final class ToolContext {
@@ -649,6 +733,7 @@ public class AssistantService {
         private final Map<Long, ObservationFactsResponse> localFacts = new HashMap<>();
         private final Map<String, AssistantCloudEvidence.Window> cloudWindows = new java.util.LinkedHashMap<>();
         private boolean cloudFactsRequested;
+        private boolean historyRead;
     }
 
     private static final class LocationSelectionRequiredException extends RuntimeException {
