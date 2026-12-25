@@ -81,6 +81,34 @@ class AssistantFaultHandlingTest {
     }
 
     @Test
+    void onlySourceFailuresAreReportedAsTemporary() {
+        assertEquals("unavailable", status(AssistantFaultScenario.FACTS_TOOL_FAILURE, "get_global_kp_forecast", "{}"));
+        assertEquals("invalid_request", status(AssistantFaultScenario.POLAR_DAY, "search_places", "{\"query\":\"\"}"));
+        assertEquals("invalid_request", status(AssistantFaultScenario.POLAR_DAY, "get_local_history",
+                "{\"location_id\":13664897,\"local_date\":\"tomorrow\"}"));
+        ObservationToolsService missing = mock(ObservationToolsService.class);
+        when(missing.getLocalNightFacts(42)).thenThrow(new LocationNotFoundException(42));
+        String notFound = toolResult(missing, "tonight?", 42L, "get_local_night_facts", "{\"location_id\":42}");
+        assertEquals("not_found", mapper.readTree(notFound).path("status").asText());
+    }
+
+    @Test
+    void aWrongNightDateCanBeCorrectedInsteadOfLookingLikeAnOutage() {
+        var service = new AssistantService(openAi, AssistantFaultScenario.TWILIGHT_ONLY.tools(), mapper);
+        when(openAi.model()).thenReturn("gpt-6-luna");
+        when(openAi.respond(anyString(), any(ArrayNode.class), any(ArrayNode.class)))
+                .thenReturn(call("get_local_night_facts", "{\"location_id\":3833367}"))
+                .thenReturn(call("get_night_cloud_forecast", "{\"location_id\":3833367,\"local_date\":\"2026-12-27\"}"))
+                .thenReturn(text("Done."));
+        var inputs = ArgumentCaptor.forClass(ArrayNode.class);
+        service.chat(new AssistantChatRequest("Clouds tonight?", "en", 3833367L, List.of()));
+        verify(openAi, times(3)).respond(anyString(), inputs.capture(), any(ArrayNode.class));
+        String sent = inputs.getValue().toString();
+        assertTrue(sent.contains("invalid_request"));
+        assertTrue(sent.contains("Use the user's requested local date: 2026-12-25"));
+    }
+
+    @Test
     void anUnverifiedCloudDraftIsRewrittenOnceAndKeepsTheRestOfTheAnswer() {
         String rewritten = "今晚不会完全天黑，最暗约在 01:33。\n云量：00:00: 20.5%。";
         var scenario = AssistantFaultScenario.TWILIGHT_ONLY;
@@ -151,13 +179,21 @@ class AssistantFaultHandlingTest {
         throw new AssertionError("No sample at " + localTime);
     }
 
+    private String status(AssistantFaultScenario scenario, String tool, String arguments) {
+        return mapper.readTree(toolResult(scenario, tool, arguments)).path("status").asText();
+    }
+
     private String toolResult(AssistantFaultScenario scenario, String tool, String arguments) {
+        return toolResult(scenario.tools(), scenario.english, scenario.selectedLocationId(), tool, arguments);
+    }
+
+    private String toolResult(ObservationToolsService tools, String question, Long locationId, String tool, String arguments) {
         org.mockito.Mockito.reset(openAi);
         when(openAi.model()).thenReturn("gpt-6-luna");
         when(openAi.respond(anyString(), any(ArrayNode.class), any(ArrayNode.class)))
                 .thenReturn(call(tool, arguments)).thenReturn(text("Done."));
         var inputs = ArgumentCaptor.forClass(ArrayNode.class);
-        service(scenario).chat(new AssistantChatRequest(scenario.english, "en", scenario.selectedLocationId(), List.of()));
+        new AssistantService(openAi, tools, mapper).chat(new AssistantChatRequest(question, "en", locationId, List.of()));
         verify(openAi, times(2)).respond(anyString(), inputs.capture(), any(ArrayNode.class));
         for (JsonNode item : inputs.getValue()) {
             if ("function_call_output".equals(item.path("type").asText())) return item.path("output").asText();
