@@ -101,6 +101,9 @@ public class AssistantService {
             A tool result with status unavailable is a temporary failure, not a finding: never report it as no such
             place, no aurora, no warnings or quiet conditions. Do not call the same failed tool again in this answer.
             Say what could not be read and suggest trying again in a few minutes.
+            invalid_request is different: read its message, correct the argument and call the tool again if the
+            message gives a usable value, otherwise explain the limit. not_found means the selected place could not
+            be found: ask for a city or place name instead of suggesting a retry.
             Write place names exactly as the tools return them. A Chinese answer may use the place's usual Chinese
             name. Never replace a name with a similar one or add a region the tool did not return.
             Before finishing an hourly cloud summary, check that you have not assigned conflicting percentages to
@@ -525,7 +528,7 @@ public class AssistantService {
             throw error;
         } catch (RuntimeException error) {
             ObjectNode failure = objectMapper.createObjectNode();
-            failure.put("status", "unavailable");
+            failure.put("status", toolErrorStatus(error));
             failure.put("message", safeToolError(call.path("name").asText(), error));
             output.put("output", failure.toString());
         }
@@ -705,8 +708,17 @@ public class AssistantService {
         return value;
     }
 
+    /** Only a source failure is temporary. A bad argument can be corrected, and an unknown place needs a new name. */
+    private String toolErrorStatus(Exception error) {
+        if (error instanceof LocationNotFoundException) return "not_found";
+        if (error instanceof IllegalArgumentException || error instanceof InvalidLocationRequestException
+                || error instanceof java.time.format.DateTimeParseException
+                || error instanceof UnsupportedNightDateException) return "invalid_request";
+        return "unavailable";
+    }
+
     private String safeToolError(String tool, Exception error) {
-        if (error instanceof LocationNotFoundException) return "The selected location was not found.";
+        if (error instanceof LocationNotFoundException) return "The selected location was not found. Ask the user for a city or place name.";
         if (error instanceof AssistantCloudEvidence.RequestedDateMismatchException mismatch) return mismatch.getMessage();
         if (error instanceof java.time.format.DateTimeParseException) return "Use a local date in YYYY-MM-DD format.";
         if (error instanceof UnsupportedNightDateException unsupported) {
