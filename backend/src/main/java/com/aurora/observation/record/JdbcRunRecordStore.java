@@ -111,18 +111,26 @@ public class JdbcRunRecordStore implements RunRecordStore, AutoCloseable {
                 jdbc.update("UPDATE evaluation_run SET rule_status = ?, coverage_status = ? WHERE run_id = ?",
                         facts.outlook().ruleStatus().name(), facts.coverage().status().name(), runId);
                 int snapshot = jdbc.queryForObject("SELECT COALESCE(MAX(snapshot_no), 0) + 1 FROM (SELECT snapshot_no FROM evaluation_source WHERE run_id = ? UNION ALL SELECT snapshot_no FROM evaluation_night WHERE run_id = ?) snapshots", Integer.class, runId, runId);
-                long locationId = facts.outlook().location().id();
-                for (var night : facts.outlook().nights()) {
-                    jdbc.update("INSERT INTO evaluation_night(run_id, snapshot_no, location_ref, local_date, window_start_utc, window_end_utc, "
-                                    + "level, reason_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                            runId, snapshot, locationId, Date.valueOf(night.localDate()), timestamp(night.evaluationWindowStartUtc()),
-                            timestamp(night.evaluationWindowEndUtc()), night.level().name(), night.reasonCode().name());
-                }
-                source(runId, snapshot, locationId, "aurora", facts.auroraActivity(), auroraEvidence(facts));
-                source(runId, snapshot, locationId, "cloud", facts.cloudForecast(), cloudEvidence(facts));
-                source(runId, snapshot, locationId, "darkness", facts.solarDarkness(),
-                        mapper.writeValueAsString(facts.solarDarkness().data()));
+                insertEvidence(runId, snapshot, facts);
             });
+        } catch (DataAccessException | TransactionException error) {
+            throw new RunRecordUnavailableException(error);
+        }
+    }
+
+    /** One transaction with batched rows, because every separate statement delays the page by a round trip. */
+    @Override
+    public String recordPage(long locationId, Instant startedAt, ObservationFactsResponse facts) {
+        String runId = UUID.randomUUID().toString();
+        try {
+            transaction.executeWithoutResult(ignored -> {
+                jdbc.update("INSERT INTO evaluation_run(run_id, kind, created_at_utc, completed_at_utc, result_status, location_ref, "
+                                + "rule_version, rule_status, coverage_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        runId, "PAGE_FACTS", timestamp(startedAt), timestamp(clock.instant()), "COMPLETED", locationId,
+                        RULE_VERSION, facts.outlook().ruleStatus().name(), facts.coverage().status().name());
+                insertEvidence(runId, 1, facts);
+            });
+            return runId;
         } catch (DataAccessException | TransactionException error) {
             throw new RunRecordUnavailableException(error);
         }
@@ -218,15 +226,28 @@ public class JdbcRunRecordStore implements RunRecordStore, AutoCloseable {
                 timestamp(clock.instant().minus(retentionDays, ChronoUnit.DAYS)));
     }
 
-    private void source(String runId, int snapshot, long locationId, String key, SourceFact<?> fact, String evidence) {
-        jdbc.update("INSERT INTO evaluation_source(run_id, snapshot_no, location_ref, source_key, fetch_status, time_scope, failure_code, "
+    private void insertEvidence(String runId, int snapshot, ObservationFactsResponse facts) {
+        long locationId = facts.outlook().location().id();
+        jdbc.batchUpdate("INSERT INTO evaluation_night(run_id, snapshot_no, location_ref, local_date, window_start_utc, window_end_utc, "
+                        + "level, reason_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                facts.outlook().nights().stream().map(night -> new Object[]{runId, snapshot, locationId,
+                        Date.valueOf(night.localDate()), timestamp(night.evaluationWindowStartUtc()),
+                        timestamp(night.evaluationWindowEndUtc()), night.level().name(), night.reasonCode().name()}).toList());
+        jdbc.batchUpdate("INSERT INTO evaluation_source(run_id, snapshot_no, location_ref, source_key, fetch_status, time_scope, failure_code, "
                         + "retrieved_at_utc, observed_at_utc, forecast_at_utc, scope_start_utc, scope_end_utc, evidence_json) "
                         + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                runId, snapshot, locationId, key, fact.status().name(), fact.timeScope().name(),
+                List.of(source(runId, snapshot, locationId, "aurora", facts.auroraActivity(), auroraEvidence(facts)),
+                        source(runId, snapshot, locationId, "cloud", facts.cloudForecast(), cloudEvidence(facts)),
+                        source(runId, snapshot, locationId, "darkness", facts.solarDarkness(),
+                                mapper.writeValueAsString(facts.solarDarkness().data()))));
+    }
+
+    private Object[] source(String runId, int snapshot, long locationId, String key, SourceFact<?> fact, String evidence) {
+        return new Object[]{runId, snapshot, locationId, key, fact.status().name(), fact.timeScope().name(),
                 fact.failureCode() == null ? null : fact.failureCode().name(),
                 timestamp(fact.retrievedAtUtc()), timestamp(fact.sourceObservedAtUtc()),
                 timestamp(fact.sourceForecastAtUtc()), timestamp(fact.scopeStartUtc()),
-                timestamp(fact.scopeEndUtc()), evidence);
+                timestamp(fact.scopeEndUtc()), evidence};
     }
 
     private String auroraEvidence(ObservationFactsResponse facts) {
