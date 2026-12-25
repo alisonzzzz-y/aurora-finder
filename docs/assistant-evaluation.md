@@ -242,6 +242,10 @@ Changes:
 
 Missing cloud, expired aurora data and source outages cannot be produced on the live app. `scripts/evaluate_assistant_faults.sh` runs them, plus polar day and twilight, against the real model with controlled inputs. It asks for an OpenAI key, makes 12 short chats and saves the answers to `backend/target/assistant-faults-live.md`. **It has not been run yet**, so those cases and the wording changes above are covered by application tests only.
 
+After deployment (PR 13), the same live questions were repeated the same day. Polar day, Ushuaia, McMurdo and Dublin cloud samples all passed, and every stated cloud value and time matched the page facts. One regression appeared: for an unknown location ID the answer suggested retrying in a few minutes instead of asking for a place name. Tool errors now distinguish `unavailable` (temporary), `invalid_request` (correctable, such as a wrong date) and `not_found`.
+
+Known limit: the hourly cloud check reads 24-hour times such as `21:00`. Values written as "9 p.m." or "midnight" are not checked automatically; those seen in this run were correct.
+
 ### 简体中文
 
 修改前，在线上用中英文各问一次“今晚适合看极光吗？几点最暗？”：
@@ -264,3 +268,7 @@ Missing cloud, expired aurora data and source outages cannot be produced on the 
 - 最后一轮不再调用工具，直接用已有信息回答，不再以报错结束。
 
 云量缺失、极光数据过期和来源中断无法在线上制造。`scripts/evaluate_assistant_faults.sh` 用可控数据让真实模型回答这些情况，以及极昼和暮光。运行时需要输入 OpenAI key，共 12 次简短对话，回答保存在 `backend/target/assistant-faults-live.md`。**该脚本尚未运行**，所以这几种情况和上面的措辞改动目前只有应用测试覆盖。
+
+PR 13 上线后，当天用同样的问题复测：极昼、乌斯怀亚、McMurdo 和都柏林云量样本均通过，回答中的云量和时间与页面事实一致。发现一处退步：地点编号查不到时，回答建议“几分钟后再试”，而不是询问地名。现在工具错误分为 `unavailable`（临时故障）、`invalid_request`（可更正，例如日期不对）和 `not_found`。
+
+已知限制：逐小时云量核对只识别 `21:00` 这类 24 小时制时间，“9 p.m.”或“midnight”后的数值不会自动核对；本次出现的数值均正确。
