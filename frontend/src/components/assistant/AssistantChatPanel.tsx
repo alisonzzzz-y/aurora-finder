@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { askAssistant, type AssistantMessage } from '../../api/assistant'
+import { displayNames } from '../../api/placeNames'
 import type { Location } from '../../types/location'
 import { useI18n } from '../../i18n'
 import { ApiRequestError } from '../../api/requestError'
@@ -38,6 +39,8 @@ export function AssistantChatPanel({ locationId }: AssistantChatPanelProps) {
   const panelRef = useRef<HTMLElement>(null)
   const dragRef = useRef<{ pointerId: number; offsetX: number; offsetY: number } | null>(null)
   const resizeRef = useRef<{ pointerId: number; startX: number; startY: number; left: number; top: number; width: number; height: number } | null>(null)
+  const messagesRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null)
   const [size, setSize] = useState<{ width: number; height: number } | null>(null)
   const positionRef = useRef(position)
@@ -45,6 +48,24 @@ export function AssistantChatPanel({ locationId }: AssistantChatPanelProps) {
   useEffect(() => {
     positionRef.current = position
   }, [position])
+
+  // A new question scrolls to the end. A new answer is shown from its first line, even when it is long.
+  useEffect(() => {
+    const list = messagesRef.current
+    if (!open || !list) return
+    const newest = list.lastElementChild
+    list.scrollTop = !busy && newest?.classList.contains('assistant')
+      ? list.scrollTop + newest.getBoundingClientRect().top - list.getBoundingClientRect().top
+      : list.scrollHeight
+  }, [open, messages, busy, error])
+
+  // Ready to type after opening and after each answer. Touch screens are left alone, since focus opens the keyboard.
+  useEffect(() => {
+    if (!open || busy || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return
+    const active = document.activeElement
+    if (active && active !== document.body && !active.closest('.assistant-widget')) return
+    inputRef.current?.focus({ preventScroll: true })
+  }, [open, busy])
 
   useEffect(() => {
     function keepOnScreen() {
@@ -150,7 +171,7 @@ export function AssistantChatPanel({ locationId }: AssistantChatPanelProps) {
       if (response.locationCandidates?.length) choicesMapLocation.current = request.mapLocationId
       setMessages(current => [...current, {
         role: 'assistant', content: response.answer,
-        ...(response.locationCandidates?.length ? { locationCandidates: response.locationCandidates } : {}),
+        ...(response.locationCandidates?.length ? { locationCandidates: response.locationCandidates.map(place => displayNames(place, request.language)) } : {}),
       }])
     } catch (cause) {
       setError(t(cause instanceof ApiRequestError && cause.code === 'RUN_RECORD_UNAVAILABLE'
@@ -180,7 +201,7 @@ export function AssistantChatPanel({ locationId }: AssistantChatPanelProps) {
       {messages.length === 0 && <div className="assistant-examples" aria-label={t('assistantExamplesLabel')}>
         {exampleQuestions.map(key => <button type="button" key={key} onClick={() => { setDraft(t(key)); setError('') }}>{t(key)}</button>)}
       </div>}
-      {messages.length > 0 && <div className="assistant-messages" aria-live="polite">
+      {messages.length > 0 && <div ref={messagesRef} className="assistant-messages" aria-live="polite">
         {messages.map((message, index) => <div key={`${message.role}-${index}`} className={`assistant-message ${message.role}`}>
           <span>{message.role === 'assistant' ? t('assistantRole') : t('assistantYou')}</span>
           {message.role === 'assistant' ? <AssistantMarkdown text={message.content} /> : <div>{message.content}</div>}
@@ -197,7 +218,7 @@ export function AssistantChatPanel({ locationId }: AssistantChatPanelProps) {
       </div>}
       <form className="assistant-composer" onSubmit={submitQuestion}>
         <label className="sr-only" htmlFor="assistant-question">{t('assistantInputLabel')}</label>
-        <textarea id="assistant-question" rows={2} maxLength={1000} value={draft} disabled={busy} placeholder={t('assistantInputPlaceholder')} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
+        <textarea ref={inputRef} id="assistant-question" rows={2} maxLength={1000} value={draft} disabled={busy} placeholder={t('assistantInputPlaceholder')} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
           if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
           event.preventDefault()
           event.currentTarget.form?.requestSubmit()

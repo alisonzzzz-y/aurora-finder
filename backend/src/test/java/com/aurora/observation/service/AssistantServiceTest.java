@@ -88,8 +88,8 @@ class AssistantServiceTest {
         AssistantChatResponse response = chatWithCloudSource(
                 "At 20:00 cloud cover is 72%, and at 21:00 it is 18.7%.");
 
-        assertTrue(response.answer().contains("couldn't verify the hourly cloud values"));
-        assertTrue(response.answer().contains("here are the weather source readings instead"));
+        assertTrue(response.answer().contains("To keep the numbers exact"));
+        assertTrue(response.answer().contains("straight from the weather source"));
     }
 
     @Test
@@ -120,7 +120,7 @@ class AssistantServiceTest {
 
     @Test
     void validatesChineseHourAndFullWidthPercentReadings() {
-        assertTrue(chatWithCloudSource("云量20时约72％，21点约18.7%。").answer().contains("couldn't verify"));
+        assertTrue(chatWithCloudSource("云量20时约72％，21点约18.7%。").answer().contains("straight from the weather source"));
         String supported = "云量20时78.9％，21点18.7%。";
         assertEquals(supported, chatWithCloudSource(supported).answer());
     }
@@ -140,13 +140,23 @@ class AssistantServiceTest {
         String chinese = "20时至21时云量约19%到79%。";
         assertEquals(chinese, chatWithCloudSource(chinese).answer());
         assertTrue(chatWithCloudSource("From 20:00 to 21:00, cloud cover stays between 40% and 60%.")
-                .answer().contains("couldn't verify"));
+                .answer().contains("straight from the weather source"));
+    }
+
+    @Test
+    void aRangeWhoseEndNamesItsOwnDateIsStillOneRange() {
+        for (String answer : List.of("9月28日20:00至9月28日21:30，云量为18.7%–78.9%。",
+                "2026-09-28 20:00 – 2026-09-28 21:30: cloud cover 18.7%–78.9%.",
+                "From 20:00 to Sep 28, 21:30 cloud cover ranges 18.7%–78.9%.")) {
+            assertEquals(answer, chatWithCloudSource(answer).answer());
+        }
+        assertTrue(chatWithCloudSource("9月28日20:00至9月28日21:30，云量为40%–60%。").answer().contains("straight from the weather source"));
     }
 
     @Test
     void doesNotAttributeALaterHoursValueToAnEarlierHour() {
         assertTrue(chatWithCloudSource("Clouds thin after 20:00; at 21:00 they are 78.9%.")
-                .answer().contains("couldn't verify"));
+                .answer().contains("straight from the weather source"));
     }
 
     @Test
@@ -201,7 +211,7 @@ class AssistantServiceTest {
         String answer = "At 00:45 cloud cover is 78.9%, and at 01:45 it is 18.7%.";
         assertEquals(answer, chatWithCloudSource(answer, false, "Asia/Kathmandu").answer());
         assertTrue(chatWithCloudSource("At 00:00 cloud cover is 78.9%.", false, "Asia/Kathmandu")
-                .answer().contains("couldn't verify"));
+                .answer().contains("straight from the weather source"));
     }
 
     private AssistantChatResponse chatWithCloudSource(String answer, boolean emptyCloudForecast) {
@@ -436,6 +446,83 @@ class AssistantServiceTest {
         assertEquals("Tromsø is selected.", response.answer());
         assertTrue(response.locationCandidates().isEmpty());
         assertEquals(3133880L, response.selectedLocationId());
+    }
+
+    private static final Location REYKJAVIK = new Location(3413829, "Reykjavik", "Capital Region", "Reykjavíkurborg", "Iceland", 64.14, -21.9, "Atlantic/Reykjavik");
+    private static final Location REYKJAVIK_AIRPORT = new Location(6295712, "Reykjavik Airport", "Capital Region", "Reykjavíkurborg", "Iceland", 64.13, -21.94, "Atlantic/Reykjavik");
+
+    @Test
+    void aCityIsNotAmbiguousBecauseItsAirportAlsoMatches() {
+        var both = List.of(REYKJAVIK, REYKJAVIK_AIRPORT);
+        for (String query : List.of("Reykjavik", "reykjavík", "Reykjavik, Iceland")) {
+            assertEquals(REYKJAVIK, LocationService.onlyExactMatch(query, both).orElseThrow(), query);
+        }
+        assertTrue(LocationService.onlyExactMatch("Reykjavik weather", both).isEmpty());
+        Location ireland = new Location(1, "Dublin", "Leinster", "Dublin City", "Ireland", 53, -6, "Europe/Dublin");
+        Location usa = new Location(2, "Dublin", "Ohio", "Franklin", "United States", 40, -83, "America/New_York");
+        assertTrue(LocationService.onlyExactMatch("Dublin", List.of(ireland, usa)).isEmpty());
+        assertEquals(ireland, LocationService.onlyExactMatch("Dublin Ireland", List.of(ireland, usa)).orElseThrow());
+
+        var openAi = mock(OpenAiAssistantProvider.class);
+        var tools = mock(ObservationToolsService.class);
+        var mapper = new ObjectMapper();
+        when(tools.searchPlaces("Reykjavik")).thenReturn(both);
+        when(openAi.respond(anyString(), any(ArrayNode.class), any(ArrayNode.class)))
+                .thenReturn(responseWithFunctionCall(mapper, "search_places", "{\"query\":\"Reykjavik\"}"))
+                .thenReturn(responseWithFunctionCall(mapper, "get_local_night_facts", "{\"location_id\":3413829}"))
+                .thenReturn(responseWithText(mapper, "Clouds vary tonight."));
+        var response = new AssistantService(openAi, tools, mapper)
+                .chat(new AssistantChatRequest("雷克雅未克今晚呢？", "zh", null, List.of()));
+        assertTrue(response.locationCandidates().isEmpty());
+        verify(tools).getLocalNightFacts(3413829);
+    }
+
+    @Test
+    void aChinesePageOffersChineseChoicesAndAcceptsAChineseReply() {
+        Location illinois = new Location(4250542, "Springfield", "Illinois", "Sangamon", "United States", 39.8, -89.6, "America/Chicago");
+        Location ohio = new Location(4525353, "Springfield", "Ohio", "Clark", "United States", 39.9, -83.8, "America/New_York");
+        Location illinoisZh = new Location(4250542, "斯普林菲尔德", "伊利诺伊州", "桑加蒙縣", "美国", 39.8, -89.6, "America/Chicago");
+        Location ohioZh = new Location(4525353, "斯普林菲尔德", "俄亥俄州", "克拉克縣", "美国", 39.9, -83.8, "America/New_York");
+        var openAi = mock(OpenAiAssistantProvider.class);
+        var tools = mock(ObservationToolsService.class);
+        var mapper = new ObjectMapper();
+        when(tools.searchPlaces("Springfield")).thenReturn(List.of(illinois, ohio));
+        when(tools.searchPlaces("Springfield", "zh")).thenReturn(List.of(illinoisZh, ohioZh));
+        when(openAi.respond(anyString(), any(ArrayNode.class), any(ArrayNode.class)))
+                .thenReturn(responseWithFunctionCall(mapper, "search_places", "{\"query\":\"Springfield\"}"))
+                .thenReturn(responseWithText(mapper, "你指哪一个？"));
+        var service = new AssistantService(openAi, tools, mapper);
+        var response = service.chat(new AssistantChatRequest("斯普林菲尔德今晚云多吗？", "zh", null, List.of()));
+        assertEquals(List.of(illinoisZh, ohioZh), response.locationCandidates());
+
+        var offered = List.of(new AssistantMessage("user", "斯普林菲尔德今晚云多吗？"),
+                new AssistantMessage("assistant", "你指哪一个？", response.locationCandidates()));
+        for (String reply : List.of("伊利诺伊州", "伊利诺伊的那个", "美国伊利诺伊州斯普林菲尔德")) {
+            assertEquals(4250542L, selectedAfter(reply, offered), reply);
+        }
+        // A new question that only shares the country is not a choice.
+        assertEquals(null, selectedAfter("美国芝加哥今晚呢？", offered));
+    }
+
+    private Long selectedAfter(String reply, List<AssistantMessage> history) {
+        var openAi = mock(OpenAiAssistantProvider.class);
+        var mapper = new ObjectMapper();
+        when(openAi.respond(anyString(), any(ArrayNode.class), any(ArrayNode.class))).thenReturn(responseWithText(mapper, "好的。"));
+        return new AssistantService(openAi, mock(ObservationToolsService.class), mapper)
+                .chat(new AssistantChatRequest(reply, "zh", null, history)).selectedLocationId();
+    }
+
+    @Test
+    void instructionsKeepTheAssistantOnTopicAndCountEstimatedKpAsUpcoming() {
+        var openAi = mock(OpenAiAssistantProvider.class);
+        var mapper = new ObjectMapper();
+        var instructions = org.mockito.ArgumentCaptor.forClass(String.class);
+        when(openAi.respond(instructions.capture(), any(ArrayNode.class), any(ArrayNode.class)))
+                .thenReturn(responseWithText(mapper, "I can help with aurora forecasts."));
+        new AssistantService(openAi, mock(ObservationToolsService.class), mapper)
+                .chat(new AssistantChatRequest("Write a poem about cats", "en", null, List.of()));
+        assertTrue(instructions.getValue().contains("Help only with aurora"));
+        assertTrue(instructions.getValue().contains("use highestUpcoming"));
     }
 
     @Test
