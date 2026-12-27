@@ -42,6 +42,21 @@ final class AssistantCloudEvidence {
         return value != null && (ISO_DATE.matcher(value).find() || MONTH_DAY.matcher(value).find() || ENGLISH_DATE.matcher(value).find() || RELATIVE.stream().anyMatch(pattern -> pattern.matcher(value).find()));
     }
 
+    /** The last date named in the text, including words such as tomorrow night, or null. */
+    static LocalDate lastDateMentioned(String text, LocalDate tonight) {
+        LocalDate last = null;
+        int end = -1;
+        for (Pattern pattern : List.of(ISO_DATE, MONTH_DAY, ENGLISH_DATE, AFTER_TOMORROW, TOMORROW, TODAY)) {
+            for (var match : pattern.matcher(text).results().toList()) {
+                LocalDate date = match.end() > end ? requestedDate(match.group(), tonight) : null;
+                if (date == null) continue;
+                last = date;
+                end = match.end();
+            }
+        }
+        return last;
+    }
+
     static LocalDate requestedDate(String text, LocalDate today) {
         var dates = ISO_DATE.matcher(text);
         LocalDate explicit = null;

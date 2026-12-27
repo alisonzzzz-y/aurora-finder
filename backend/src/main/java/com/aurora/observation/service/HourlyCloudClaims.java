@@ -27,7 +27,7 @@ final class HourlyCloudClaims {
     private static final int MAX_DISTANCE = 60;
 
     /** A single local time, or an inclusive local time range, with the percentages stated for it. */
-    record Claim(int start, String fromHour, String toHour, List<BigDecimal> values) {
+    record Claim(int start, int end, String fromHour, String toHour, List<BigDecimal> values) {
         boolean isRange() { return toHour != null; }
     }
 
@@ -52,9 +52,11 @@ final class HourlyCloudClaims {
             // A percentage in the next sentence does not belong to this hour.
             Matcher sentenceEnd = SENTENCE_END.matcher(text).region(last.end(), segmentEnd);
             if (sentenceEnd.find()) segmentEnd = sentenceEnd.start();
-            List<BigDecimal> values = values(text.substring(last.end(), segmentEnd));
+            String segment = text.substring(last.end(), segmentEnd);
+            List<BigDecimal> values = values(segment);
             if (values.isEmpty()) continue;
-            claims.add(new Claim(first.start(), hour(first), last == first ? null : hour(last), values));
+            segmentEnd = last.end() + valuesEnd(segment);
+            claims.add(new Claim(first.start(), segmentEnd, hour(first), last == first ? null : hour(last), values));
         }
         return claims;
     }
@@ -62,6 +64,19 @@ final class HourlyCloudClaims {
     /** Whether the answer states any cloud percentage, with or without an hour. */
     static boolean statesCloudPercentage(String answer) {
         return CLOUD_PERCENT.matcher(answer).find();
+    }
+
+    /** Whether some percentage belongs to no hour, so it cannot be checked against one sample. */
+    static boolean hasPercentageWithoutAnHour(String answer, List<Claim> claims) {
+        return PERCENT.matcher(answer).results().anyMatch(percent -> claims.stream()
+                .noneMatch(claim -> percent.start() >= claim.start() && percent.end() <= claim.end()));
+    }
+
+    private static int valuesEnd(String segment) {
+        Matcher single = PERCENT.matcher(segment);
+        if (!single.find()) return 0;
+        Matcher range = PERCENT_RANGE.matcher(segment);
+        return range.find() && range.start() <= single.start() ? range.end() : single.end();
     }
 
     private static List<BigDecimal> values(String segment) {

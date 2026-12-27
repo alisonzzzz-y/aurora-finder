@@ -50,6 +50,11 @@ public class ObservationToolsService {
         return locations.search(query, language);
     }
 
+    /** The name a Chinese answer is likely to use for a place that was looked up by ID. */
+    public String getChineseName(long locationId) {
+        return locations.get(locationId, "zh").name();
+    }
+
     /** Selects one explicitly requested local date from the supported three-night window. */
     public NightOutlook getNightOutlook(long locationId, LocalDate localDate) {
         Objects.requireNonNull(localDate, "localDate");
