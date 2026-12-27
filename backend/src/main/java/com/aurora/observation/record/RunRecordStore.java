@@ -16,14 +16,11 @@ public interface RunRecordStore {
 
     void finish(String runId, String status);
 
-    /** Saves one finished page lookup and returns its run ID, or null when records are disabled. */
-    default String recordPage(long locationId, java.time.Instant startedAt, ObservationFactsResponse facts) {
-        String runId = begin("PAGE_FACTS", locationId);
-        if (runId == null) return null;
-        recordFacts(runId, facts);
-        finish(runId, "COMPLETED");
-        return runId;
-    }
+    /** An ID for a record that will be saved later, or null when records are disabled. */
+    default String newRunId() { return null; }
+
+    /** Saves one finished page lookup, completely or not at all, under an ID from {@link #newRunId()}. */
+    default void recordPage(String runId, long locationId, java.time.Instant startedAt, ObservationFactsResponse facts) {}
 
     Optional<RunRecord> find(String runId);
 }
