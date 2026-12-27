@@ -28,18 +28,21 @@ async function selectDublin(page: Page) {
   const input = page.locator('.map-sidebar [role=combobox]')
   await input.fill('Dublin')
   await page.locator('.map-sidebar [role=option]').filter({ hasText: 'Ireland' }).click()
-  await expect(input).toBeFocused()
-  await input.press('Enter')
   await expect(page.locator('#location-details')).toBeVisible()
+  await expect(input).toBeFocused()
 }
 
 test.beforeEach(async ({ page }) => { await setup(page) })
 
-test('choosing a place keeps focus and Enter opens details without navigation', async ({ page }) => {
+test('choosing a place opens its details at once and keeps focus, without navigation', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', message => { if (message.text().includes('same key')) errors.push(message.text()) })
+  const lookups: string[] = []
+  page.on('request', request => { if (request.url().includes('/api/v1/facts/')) lookups.push(request.url()) })
   await selectDublin(page)
+  await expect(page.locator('.map-sidebar')).toContainText('Compare nearby places')
+  expect(lookups).toHaveLength(1)
   await expect(page).toHaveURL('http://127.0.0.1:4175/')
   await expect(page.locator('.map-sidebar')).toContainText('Dublin')
   await expect(page.locator('#location-details')).toContainText('Dublin')
@@ -55,7 +58,6 @@ test('IME Enter does not select the highlighted autocomplete option', async ({ p
   await input.dispatchEvent('keydown', { key: 'Enter', code: 'Enter', isComposing: true, keyCode: 229 })
   await expect(page.locator('.map-sidebar [role=option]')).toHaveCount(2)
   await expect(page.locator('#location-details')).toHaveCount(0)
-  await input.press('Enter')
   await input.press('Enter')
   await expect(page.locator('#location-details')).toBeVisible()
 })

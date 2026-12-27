@@ -383,7 +383,7 @@ const messages = {
     askAboutNight: '询问 AI 今晚极光情况',
     assistantEyebrow: 'AURORA FINDER AI',
     assistantTitle: '询问某个夜晚',
-    assistantIntro: '可以询问地点、当地日期或预报数据。接入后，回答将基于本页使用的同一组数据来源。',
+    assistantIntro: '可以询问地点、当地日期或预报数据。回答使用与本页相同的数据来源。',
     assistantExamplesLabel: '示例问题',
     assistantExampleTonight: '特罗姆瑟今晚值得出去看看吗？',
     assistantExampleKp: '全球活动指数说明什么？',

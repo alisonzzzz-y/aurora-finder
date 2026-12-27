@@ -6,7 +6,7 @@
 .search-field-wrap { position: relative; min-width: 0; }
 .search-field-wrap input { box-sizing: border-box; width: 100%; min-width: 0; background: #15131f; color: var(--text); border: 1px solid var(--line-strong); border-radius: 7px; padding: 13px 14px; }
 .search-field-wrap input:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
-.search-field-wrap input:disabled { opacity: .65; cursor: not-allowed; }
+.search-field-wrap input:read-only { opacity: .65; cursor: progress; }
 .location-search-button { align-self: stretch; border: 0; border-radius: 7px; background: var(--accent); color: #191426; padding: 0 18px; font: inherit; font-weight: 650; cursor: pointer; white-space: nowrap; }
 .location-search-button:disabled { opacity: .5; cursor: not-allowed; }
 .location-search-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }

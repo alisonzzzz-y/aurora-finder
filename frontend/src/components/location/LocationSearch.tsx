@@ -10,12 +10,14 @@ type Props = {
   title?: string
   buttonLabel?: string
   busy: boolean
+  /** Choosing a match opens it at once. Without this, the button confirms the choice. */
+  selectOnChoose?: boolean
   onSelect: (location: Location) => void
 }
 
 type SearchState = 'idle' | 'loading' | 'results' | 'empty' | 'error'
 
-export function LocationSearch({ busy, onSelect, title, buttonLabel }: Props) {
+export function LocationSearch({ busy, onSelect, title, buttonLabel, selectOnChoose = false }: Props) {
   const { language, t } = useI18n()
   const id = useId()
   const [query, setQuery] = useState('')
@@ -86,6 +88,7 @@ export function LocationSearch({ busy, onSelect, title, buttonLabel }: Props) {
     setSelectedLocation(location)
     setQuery(location.name)
     inputRef.current?.focus()
+    if (selectOnChoose) onSelect(location)
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -129,7 +132,7 @@ export function LocationSearch({ busy, onSelect, title, buttonLabel }: Props) {
             onKeyDown={handleKeyDown}
             placeholder={t('placePlaceholder')}
             maxLength={80}
-            disabled={busy}
+            readOnly={busy} // unlike disabled, this keeps keyboard focus while the place loads
           />
         </div>
         <button className="location-search-button" type="submit" disabled={busy || state === 'loading' || !selectedLocation}>
