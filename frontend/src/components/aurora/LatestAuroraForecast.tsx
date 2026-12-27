@@ -1,4 +1,6 @@
 import { InfoHint } from '../InfoHint'
+import { SectionHint } from '../SectionHint'
+import { KpPeakForecast } from './KpPeakForecast'
 import { useEffect, useState } from 'react'
 import { getKpIndex } from '../../api/kpIndex'
 import { transientRetryDelay } from '../../api/requestError'
@@ -75,12 +77,9 @@ export function LatestAuroraForecast() {
       : forecast.activityLevel === 'MEDIUM' ? 'activityMedium' : 'activityHigh'
     : null
 
-  return <section className="latest-aurora-forecast" aria-labelledby="latest-forecast-title">
+  return <section className="latest-aurora-forecast" aria-label={t('globalKpActivity')}>
     <div className="latest-forecast-heading">
-      <div>
-
-        <h2 id="latest-forecast-title">{t('globalKpActivity')}<InfoHint><p><a href="https://www.spaceweather.gov/products/planetary-k-index" target="_blank" rel="noreferrer">{t('noaaSource')} ↗</a></p>{data && <p>{t('dataRetrieved')}: {formatKpTime(data.retrievedAt, locale, timeZone)}</p>}</InfoHint></h2>
-      </div>
+      <SectionHint><p><a href="https://www.spaceweather.gov/products/planetary-k-index" target="_blank" rel="noreferrer">{t('noaaSource')} ↗</a></p>{data && <p>{t('dataRetrieved')}: {formatKpTime(data.retrievedAt, locale, timeZone)}</p>}</SectionHint>
       <TimeZonePicker value={timeZone} onChange={setTimeZone} language={language} />
     </div>
     {loading && <p className="latest-forecast-message" role="status">{t('loading')}</p>}
@@ -114,5 +113,6 @@ export function LatestAuroraForecast() {
         </div>
       </div>
     </div>}
+    <KpPeakForecast />
   </section>
 }

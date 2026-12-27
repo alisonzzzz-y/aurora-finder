@@ -1,13 +1,10 @@
-.storm-activity-alert { flex: 0 0 auto; margin: 0; padding: 12px 0; border-block: 1px solid var(--line); }
-.storm-activity-alert header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.storm-activity-alert h2 { margin: 0; font-size: 14px; color: #e8a3a0; }
-.storm-activity-alert p { margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
-.storm-alert-reading { display: grid; gap: 4px; padding-top: 10px; color: #e8a3a0; font-size: 13px; line-height: 1.5; }
-.storm-alert-severe { color: #ff8fa1; }
+.storm-activity-alert > div[role="status"] { margin-bottom: 16px; }
+.storm-activity-alert p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.storm-activity-alert .global-reading { display: grid; gap: 4px; margin: 12px 0 8px; }
+.global-reading strong { font-size: 26px; font-weight: 680; line-height: 1.2; letter-spacing: -.02em; }
+.storm-alert-reading { display: grid; gap: 2px; margin-top: 8px; padding: 10px 12px; border-left: 3px solid #e8a3a0; background: #e8a3a012; color: #e8a3a0; font-size: 14px; line-height: 1.5; }
+.storm-alert-severe { border-color: #ff8fa1; color: #ff8fa1; }
 .storm-alert-reading time { color: var(--muted); overflow-wrap: anywhere; }
-.storm-activity-alert .comparison-action { min-height: 36px; padding: 6px 10px; background: transparent; color: #e8a3a0; border: 1px solid #795354; font-size: 13px; }
-.storm-activity-alert .comparison-action:hover { background: #e8a3a012; border-color: #e8a3a0; }
-.storm-activity-alert .comparison-action[aria-pressed="true"] { background: #e8a3a01a; color: #ffd0cb; }
-.background-alerts { margin-top: 10px; }
-.storm-activity-alert[data-severity="severe"] h2 { color: #ff8fa1; }
-@media (max-width: 720px) { .storm-activity-alert .comparison-action { min-height: 44px; } }
+.alert-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 2px 0 10px; }
+.alert-actions .comparison-action { min-height: 40px; padding: 6px 12px; font-size: 14px; }
+@media (max-width: 720px) { .alert-actions .comparison-action { min-height: 44px; } }

@@ -10,6 +10,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import './AuroraMap.css'
 import { placeLabel, timezoneLabel } from '../location/placeLabel'
 import { useLocalizedPlace } from '../../hooks/useLocalizedPlace'
+import { InfoHint } from '../InfoHint'
 
 setWorkerUrl(workerUrl)
 
@@ -91,6 +92,14 @@ function formatUtc(instant: string, locale: string, unavailable: string) {
   if (!Number.isFinite(date.getTime())) return unavailable
   return `${new Intl.DateTimeFormat(locale, {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC',
+  }).format(date)} UTC`
+}
+
+function shortUtc(instant: string, locale: string, unavailable: string) {
+  const date = new Date(instant)
+  if (!Number.isFinite(date.getTime())) return unavailable
+  return `${new Intl.DateTimeFormat(locale, {
+    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC',
   }).format(date)} UTC`
 }
 
@@ -475,7 +484,7 @@ export function AuroraMap({ data, forecastError, forecastLoading, activityPoints
   return <section className="aurora-map-panel" aria-label={mapLabel}>
     <div className="aurora-map-canvas" ref={container} />
     <label className="map-style-picker">
-      <span>{t('mapStyleLabel')}</span>
+      <span className="sr-only">{t('mapStyleLabel')}</span>
       <select value={baseMapId} onChange={event => changeBaseMap(event.target.value as (typeof baseMaps)[number]['id'])} disabled={!tilesReady || !mapTilerKey || Boolean(mapError)}>
         {baseMaps.map(baseMap => <option key={baseMap.id} value={baseMap.id}>{t(baseMap.label)}</option>)}
       </select>
@@ -491,6 +500,11 @@ export function AuroraMap({ data, forecastError, forecastLoading, activityPoints
       <img src="https://api.maptiler.com/resources/logo.svg" alt="MapTiler" width="92" height="20" />
     </a>
     <div className="map-credit"><a href={data?.source ?? 'https://www.swpc.noaa.gov/products/aurora-30-minute-forecast'} target="_blank" rel="noreferrer">{language === 'zh' ? '美国太空天气预报数据' : 'U.S. space weather forecast'} ↗</a></div>
-    {data && <p className="map-timestamps">{t('observed')} {formatUtc(data.observationTime, locale, t('timeUnavailable'))} · {t('forecastValid')} {formatUtc(data.forecastTime, locale, t('timeUnavailable'))} · {t('dataRetrieved')} {formatUtc(data.retrievedAt, locale, t('timeUnavailable'))}</p>}
+    {data && <div className="map-timestamps">{t('forecastValid')} {shortUtc(data.forecastTime, locale, t('timeUnavailable'))}<InfoHint>
+      <p>{t('mapScopeNote')}</p>
+      <p>{t('forecastValid')}: {formatUtc(data.forecastTime, locale, t('timeUnavailable'))}</p>
+      <p>{t('observed')}: {formatUtc(data.observationTime, locale, t('timeUnavailable'))}</p>
+      <p>{t('dataRetrieved')}: {formatUtc(data.retrievedAt, locale, t('timeUnavailable'))}</p>
+    </InfoHint></div>}
   </section>
 }

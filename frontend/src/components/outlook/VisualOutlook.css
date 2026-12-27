@@ -1,9 +1,5 @@
-.local-summary-strip { display: flex; flex-wrap: wrap; gap: 14px 24px; padding: 14px 0; border-bottom: 1px solid var(--line); }
-.local-summary-strip > div { display: grid; gap: 5px; }
-.local-summary-strip span { font-size: 15.04px; color: var(--muted); }
-.local-summary-strip strong { font-size: 15.04px; font-weight: 600; }
 .visual-chart-note { margin: 8px 0; color: var(--muted); font-size: 15.04px; line-height: 1.5; }
-.local-night-switch { display: flex; gap: 16px; margin: 14px 0 0; border-bottom: 1px solid var(--line); }
+.local-night-switch { display: flex; gap: 16px; margin: 0; border-bottom: 1px solid var(--line); }
 .local-night-switch button { padding: 8px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 15.04px; cursor: pointer; }
 .local-night-switch button[aria-pressed="true"] { color: var(--text); border-bottom-color: var(--accent); }
 .visual-details { margin-top: 14px; font-size: 15.04px; color: var(--muted); }

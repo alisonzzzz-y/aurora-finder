@@ -10,8 +10,7 @@ const resources = [
 export function AuroraResources() {
   const { t } = useI18n()
   return <section className="aurora-resources" aria-labelledby="aurora-resources-title">
-
-    <h2 id="aurora-resources-title">{t('auroraResourcesTitle')}</h2>
+    <h3 id="aurora-resources-title">{t('auroraResourcesTitle')}</h3>
     <div className="aurora-resource-list">
       {resources.map(resource => <article
         className="aurora-resource"

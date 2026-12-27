@@ -10,7 +10,7 @@ type Props = {
   title?: string
   buttonLabel?: string
   busy: boolean
-  /** Choosing a match opens it at once. Without this, the button confirms the choice. */
+  /** The main search of the page: choosing a match opens it at once. Without this, a button confirms the choice. */
   selectOnChoose?: boolean
   onSelect: (location: Location) => void
 }
@@ -105,6 +105,7 @@ export function LocationSearch({ busy, onSelect, title, buttonLabel, selectOnCho
     }
   }
 
+  const Heading = selectOnChoose ? 'h1' : 'h2'
   const describedBy = state === 'empty'
     ? `${id}-status`
     : state === 'error'
@@ -113,8 +114,8 @@ export function LocationSearch({ busy, onSelect, title, buttonLabel, selectOnCho
 
   return (
     <section className="search-panel" aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`}>{title ?? t('findPlace')}</h2>
-      <form className="search-form" onSubmit={submitSearch}>
+      <Heading id={`${id}-title`}>{title ?? t('findPlace')}</Heading>
+      <form className={selectOnChoose ? 'search-form search-form-direct' : 'search-form'} onSubmit={submitSearch}>
         <div className="search-field-wrap">
           <label htmlFor={`${id}-input`} className="sr-only">{t('placeNameLabel')}</label>
           <input
@@ -135,14 +136,14 @@ export function LocationSearch({ busy, onSelect, title, buttonLabel, selectOnCho
             readOnly={busy} // unlike disabled, this keeps keyboard focus while the place loads
           />
         </div>
-        <button className="location-search-button" type="submit" disabled={busy || state === 'loading' || !selectedLocation}>
+        {!selectOnChoose && <button className="location-search-button" type="submit" disabled={busy || state === 'loading' || !selectedLocation}>
           {state === 'loading' ? t('loading') : buttonLabel ?? t('search')}
-        </button>
+        </button>}
       </form>
       {state === 'loading' && <p className="search-status" role="status">{t('loading')}</p>}
       {state === 'error' && error !== null && <p id={`${id}-error`} className="error search-status" role="alert">{localizeError(error, t)}</p>}
       {state === 'empty' && <p id={`${id}-status`} className="hint search-status" role="status">{t('emptySearch')}</p>}
-      {shownSelection && <p className="selected-place-confirmation" role="status">
+      {!selectOnChoose && shownSelection && <p className="selected-place-confirmation" role="status">
         {t('selectedPlace')}: {[shownSelection.name, shownSelection.region, shownSelection.subregion, shownSelection.country].filter(Boolean).join(', ')}
       </p>}
       {state === 'results' && <ul id={`${id}-results`} className="results" role="listbox" aria-label={t('matchingLocations')}>
