@@ -74,6 +74,9 @@ public class AssistantService {
             that hours before localTimeNow have passed, and mention that the coming night can be checked too.
             The grouping window is local noon to next noon, not a
             guarantee of darkness. The following morning belongs to that night.
+            When the user switches to another place, read and answer for the new place only, unless they ask to compare.
+            To compare places or nights, start a separate line for each with its place name and local date, then write
+            every cloud percentage straight after its own HH:mm. Give no other cloud percentages in a comparison.
             Never use an earlier morning, another night or another place to fill a missing requested window.
             For an explicit date not already selected, call get_night_cloud_forecast after get_local_night_facts.
             DATE_SELECTION_REQUIRED means select each requested date with that tool, or clarify an ambiguous date.
@@ -124,7 +127,8 @@ public class AssistantService {
     private static final String CLOUD_REWRITE = """
             The application could not match the cloud values in that draft with the source samples. Rewrite the whole
             answer to the user's question and keep the parts about darkness and aurora activity. Copy cloud values
-            only from localSamples, each written as HH:mm: X%. Put darkness times in a sentence of their own without
+            only from localSamples, each written as HH:mm: X%. If you compare places or nights, start a separate line for
+            each with its place name and local date, and give no percentage without its own HH:mm. Put darkness times in a sentence of their own without
             percentages. If localSamples is empty, say cloud data is missing and give no cloud percentage.
             Do not mention this check.
             """;
@@ -178,6 +182,7 @@ public class AssistantService {
         toolContext.requestTime = AssistantCloudEvidence.requestTime(request.message(), history);
         if (request.locationId() != null && request.locationId() > 0) {
             toolContext.permittedLocationIds.add(request.locationId());
+            toolContext.earlierLocationId = request.locationId();
         } else {
             toolContext.latestCandidates = lastLocationCandidates(history);
             if (!toolContext.latestCandidates.isEmpty()) {
@@ -239,8 +244,9 @@ public class AssistantService {
                 }
                 List<Location> choices = toolContext.latestCandidates.size() > 1
                         ? toolContext.latestCandidates : List.of();
-                boolean conflicting = hasConflictingCorrectedCloudValues(answer);
-                if (conflicting || hasUnsupportedHourlyCloudValues(answer, toolContext)
+                List<AssistantCloudEvidence.Window> windows = relevantWindows(answer, toolContext);
+                boolean conflicting = hasConflictingCorrectedCloudValues(answer, windows);
+                if (conflicting || hasUnsupportedHourlyCloudValues(answer, toolContext, windows)
                         || statesCloudsWithoutSource(answer, toolContext)) {
                     if (!retriedClouds && !lastTurn) {
                         // One rewrite keeps the rest of the answer, such as darkness or activity.
@@ -248,9 +254,12 @@ public class AssistantService {
                         input.add(message("user", CLOUD_REWRITE));
                         continue;
                     }
-                    answer = sourceOnlyAnswer(toolContext, conflicting, "zh".equalsIgnoreCase(request.language()));
+                    answer = sourceOnlyAnswer(toolContext, windows, conflicting, "zh".equalsIgnoreCase(request.language()));
                 }
-                Long selectedLocationId = choices.isEmpty() && toolContext.localFacts.size() == 1
+                List<Long> answeredPlaces = windows.stream().map(window -> window.location().id()).distinct().toList();
+                Long selectedLocationId = choices.isEmpty() && answeredPlaces.size() == 1
+                        ? answeredPlaces.getFirst()
+                        : choices.isEmpty() && toolContext.localFacts.size() == 1
                         ? toolContext.localFacts.keySet().iterator().next()
                         : choices.isEmpty() && toolContext.permittedLocationIds.size() == 1
                             ? toolContext.permittedLocationIds.iterator().next() : null;
@@ -267,9 +276,56 @@ public class AssistantService {
                 && HourlyCloudClaims.statesCloudPercentage(answer);
     }
 
-    private String sourceOnlyAnswer(ToolContext context, boolean conflicting, boolean chinese) {
-        String examples = sourceCloudExamples(context, chinese);
-        boolean hasReadings = context.cloudWindows.values().stream().anyMatch(window -> !window.points().isEmpty());
+    /**
+     * After "what about Reykjavik?" the model may also read the earlier place again. When the answer does not name
+     * that place, its samples are neither used to check the answer nor listed for the user.
+     */
+    private List<AssistantCloudEvidence.Window> relevantWindows(String answer, ToolContext context) {
+        List<AssistantCloudEvidence.Window> all = List.copyOf(context.cloudWindows.values());
+        Long earlier = context.earlierLocationId;
+        List<AssistantCloudEvidence.Window> others = all.stream()
+                .filter(window -> earlier == null || window.location().id() != earlier).toList();
+        if (others.isEmpty() || others.size() == all.size()) return all;
+        return lastMention(answer, earlier, context) >= 0 ? all : others;
+    }
+
+    /** Position of the last mention of a place, by its source name or its Chinese name, or -1. */
+    private int lastMention(String text, long locationId, ToolContext context) {
+        String folded = foldLetters(text);
+        return namesOf(locationId, context).stream().map(this::foldLetters).filter(name -> name.length() > 1)
+                .mapToInt(folded::lastIndexOf).max().orElse(-1);
+    }
+
+    private Set<String> namesOf(long locationId, ToolContext context) {
+        return context.placeNames.computeIfAbsent(locationId, id -> {
+            Set<String> names = new HashSet<>();
+            context.cloudWindows.values().stream().map(AssistantCloudEvidence.Window::location)
+                    .filter(place -> place.id() == id).forEach(place -> names.add(place.name()));
+            if (context.chinese) {
+                try {
+                    names.add(tools.getChineseName(id));
+                } catch (RuntimeException unavailable) {
+                    // Without a Chinese name the place may count as not mentioned, which only makes the check stricter.
+                }
+            }
+            names.removeIf(java.util.Objects::isNull);
+            return names;
+        });
+    }
+
+    /** Folds accents and case one character at a time, so positions still match the original text. */
+    private String foldLetters(String text) {
+        StringBuilder folded = new StringBuilder(text.length());
+        for (char letter : text.toCharArray()) {
+            char base = Character.toLowerCase(Normalizer.normalize(String.valueOf(letter), Normalizer.Form.NFD).charAt(0));
+            folded.append(switch (base) { case 'ø' -> 'o'; case 'ð', 'đ' -> 'd'; case 'ł' -> 'l'; case 'æ' -> 'a'; default -> base; });
+        }
+        return folded.toString();
+    }
+
+    private String sourceOnlyAnswer(ToolContext context, List<AssistantCloudEvidence.Window> windows, boolean conflicting, boolean chinese) {
+        String examples = sourceCloudExamples(context, windows, chinese);
+        boolean hasReadings = windows.stream().anyMatch(window -> !window.points().isEmpty());
         if (!examples.isEmpty() && !hasReadings) {
             return (chinese ? "目前没有这段时间的云量数据，所以无法给出云量。"
                     : "There is no cloud data for this period right now, so I can't give cloud cover.") + examples;
@@ -281,8 +337,9 @@ public class AssistantService {
         return conflicting ? inconsistentCloudAnswer(chinese) : unverifiedCloudAnswer(chinese);
     }
 
-    private boolean hasConflictingCorrectedCloudValues(String answer) {
-        if (!CORRECTION_WORD.matcher(answer).find()) return false;
+    private boolean hasConflictingCorrectedCloudValues(String answer, List<AssistantCloudEvidence.Window> windows) {
+        // Several places or nights share the same hours; each value is then checked against its own window instead.
+        if (windows.size() > 1 || !CORRECTION_WORD.matcher(answer).find()) return false;
 
         Map<String, String> percentagesByHour = new HashMap<>();
         for (var claim : HourlyCloudClaims.parse(answer)) {
@@ -300,37 +357,67 @@ public class AssistantService {
                 : "That answer gave conflicting hourly cloud values. Please check the local cloud forecast chart.";
     }
 
-    private boolean hasUnsupportedHourlyCloudValues(String answer, ToolContext context) {
+    private boolean hasUnsupportedHourlyCloudValues(String answer, ToolContext context,
+                                                    List<AssistantCloudEvidence.Window> windows) {
         if (!context.cloudFactsRequested) return false;
         var claims = HourlyCloudClaims.parse(answer);
         if (claims.isEmpty()) return false;
-        // Multiple places or nights need explicit attribution. Use the structured source summary instead
-        // of accepting a value merely because that hour occurs somewhere in the combined evidence.
-        if (context.cloudWindows.size() != 1) return true;
-        var window = context.cloudWindows.values().iterator().next();
+        if (windows.size() == 1) return claims.stream().anyMatch(claim -> !isSupported(claim, answer, windows.getFirst()));
+        // With several places or nights, every value must be tied to its own place, night and hour. A value is
+        // never accepted merely because that hour occurs somewhere in the combined evidence.
+        return HourlyCloudClaims.hasPercentageWithoutAnHour(answer, claims) || claims.stream().anyMatch(claim ->
+                attributedWindows(claim, answer.substring(0, claim.start()), windows, context).stream()
+                        .noneMatch(window -> isSupported(claim, answer, window)));
+    }
+
+    /** The windows a value can belong to, from the place and date named last before it. Empty when that is unclear. */
+    private List<AssistantCloudEvidence.Window> attributedWindows(HourlyCloudClaims.Claim claim, String before,
+            List<AssistantCloudEvidence.Window> windows, ToolContext context) {
+        List<Long> places = windows.stream().map(window -> window.location().id()).distinct().toList();
+        long place = places.getFirst();
+        if (places.size() > 1) {
+            place = places.stream().max(java.util.Comparator.comparingInt(id -> lastMention(before, id, context))).orElseThrow();
+            if (lastMention(before, place, context) < 0) return List.of();
+        }
+        long named = place;
+        List<AssistantCloudEvidence.Window> nights = windows.stream().filter(window -> window.location().id() == named).toList();
+        if (nights.size() == 1) return nights;
+        LocalDate date = AssistantCloudEvidence.lastDateMentioned(before, AssistantCloudEvidence.tonight(context.localFacts.get(named)));
+        if (date == null) return List.of();
+        // 02:00 on the 28th belongs to the night of the 27th, but may also be written under the night of the 28th.
+        boolean morning = claim.fromHour().compareTo("12:00") < 0;
+        return nights.stream().filter(window -> date.equals(window.localDate())
+                || morning && date.minusDays(1).equals(window.localDate())).toList();
+    }
+
+    private boolean isSupported(HourlyCloudClaims.Claim claim, String answer, AssistantCloudEvidence.Window window) {
         ZoneId zone = ZoneId.of(window.location().timezone());
         var hourFormat = java.time.format.DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT);
-        for (var claim : claims) {
-            var dateMatcher = Pattern.compile("(\\d{4}-\\d{2}-\\d{2})").matcher(answer.substring(0, claim.start()));
-            String date = null;
-            while (dateMatcher.find()) date = dateMatcher.group(1);
-            final String explicitDate = claim.isRange() ? null : date;
-            var samples = window.points().stream().filter(point -> {
-                var local = point.validAt().atZone(zone);
-                String hour = local.format(hourFormat);
-                return (explicitDate == null || explicitDate.equals(local.toLocalDate().toString()))
-                        && (claim.isRange() ? withinLocalRange(hour, claim.fromHour(), claim.toHour())
-                            : hour.equals(claim.fromHour()));
-            }).toList();
-            // A single hour must match its sample. A range must include each stated value, such as its low and high.
-            boolean supported = !samples.isEmpty() && (claim.isRange() || claim.values().size() == 1
-                    ? claim.values().stream().allMatch(stated -> samples.stream().anyMatch(point ->
-                        BigDecimal.valueOf(point.cloudCoverPercent()).subtract(stated).abs()
-                                .compareTo(roundingTolerance(stated)) <= 0))
-                    : samples.stream().anyMatch(point -> withinStatedRange(point.cloudCoverPercent(), claim.values())));
-            if (!supported) return true;
+        String before = answer.substring(0, claim.start());
+        var dateMatcher = Pattern.compile("(\\d{4}-\\d{2}-\\d{2})").matcher(before);
+        String date = null;
+        int dateEnd = 0;
+        while (dateMatcher.find()) {
+            date = dateMatcher.group(1);
+            dateEnd = dateMatcher.end();
         }
-        return false;
+        final String explicitDate = claim.isRange() ? null : date;
+        // A heading with the night's date also covers its hours after midnight; "2026-10-26 02:00" means that exact day.
+        boolean namesTheNight = date != null && window.localDate() != null && date.equals(window.localDate().toString())
+                && !before.substring(dateEnd).matches("[\\sT,，]*");
+        var samples = window.points().stream().filter(point -> {
+            var local = point.validAt().atZone(zone);
+            String hour = local.format(hourFormat);
+            return (explicitDate == null || namesTheNight || explicitDate.equals(local.toLocalDate().toString()))
+                    && (claim.isRange() ? withinLocalRange(hour, claim.fromHour(), claim.toHour())
+                        : hour.equals(claim.fromHour()));
+        }).toList();
+        // A single hour must match its sample. A range must include each stated value, such as its low and high.
+        return !samples.isEmpty() && (claim.isRange() || claim.values().size() == 1
+                ? claim.values().stream().allMatch(stated -> samples.stream().anyMatch(point ->
+                    BigDecimal.valueOf(point.cloudCoverPercent()).subtract(stated).abs()
+                            .compareTo(roundingTolerance(stated)) <= 0))
+                : samples.stream().anyMatch(point -> withinStatedRange(point.cloudCoverPercent(), claim.values())));
     }
 
     private boolean withinLocalRange(String hour, String from, String to) {
@@ -359,11 +446,11 @@ public class AssistantService {
                 : "I couldn't verify the hourly cloud values in that answer. Please check the local cloud forecast chart.";
     }
 
-    private String sourceCloudExamples(ToolContext context, boolean chinese) {
-        if (context.cloudWindows.isEmpty()) return "";
+    private String sourceCloudExamples(ToolContext context, List<AssistantCloudEvidence.Window> windows, boolean chinese) {
+        if (windows.isEmpty()) return "";
         StringBuilder summary = new StringBuilder();
         var formatter = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm XXX", Locale.ROOT);
-        for (var window : context.cloudWindows.values()) {
+        for (var window : windows) {
             var place = window.location();
             ZoneId zone = ZoneId.of(place.timezone());
             summary.append("\n\n").append(place.name()).append(", ").append(place.country());
@@ -788,6 +875,8 @@ public class AssistantService {
         private List<Location> latestCandidates = List.of();
         private final Map<Long, List<LocalDate>> supportedNightDates = new HashMap<>();
         private String requestTime;
+        private Long earlierLocationId;
+        private final Map<Long, Set<String>> placeNames = new HashMap<>();
         private final Map<Long, ObservationFactsResponse> localFacts = new HashMap<>();
         private final Map<String, AssistantCloudEvidence.Window> cloudWindows = new java.util.LinkedHashMap<>();
         private boolean cloudFactsRequested;
