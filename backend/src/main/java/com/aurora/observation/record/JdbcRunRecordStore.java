@@ -118,10 +118,11 @@ public class JdbcRunRecordStore implements RunRecordStore, AutoCloseable {
         }
     }
 
-    /** One transaction with batched rows, because every separate statement delays the page by a round trip. */
+    @Override public String newRunId() { return UUID.randomUUID().toString(); }
+
+    /** One transaction with batched rows, because every separate statement is a round trip to another data centre. */
     @Override
-    public String recordPage(long locationId, Instant startedAt, ObservationFactsResponse facts) {
-        String runId = UUID.randomUUID().toString();
+    public void recordPage(String runId, long locationId, Instant startedAt, ObservationFactsResponse facts) {
         try {
             transaction.executeWithoutResult(ignored -> {
                 jdbc.update("INSERT INTO evaluation_run(run_id, kind, created_at_utc, completed_at_utc, result_status, location_ref, "
@@ -130,7 +131,6 @@ public class JdbcRunRecordStore implements RunRecordStore, AutoCloseable {
                         RULE_VERSION, facts.outlook().ruleStatus().name(), facts.coverage().status().name());
                 insertEvidence(runId, 1, facts);
             });
-            return runId;
         } catch (DataAccessException | TransactionException error) {
             throw new RunRecordUnavailableException(error);
         }
