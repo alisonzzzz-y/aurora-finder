@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ObservationFacts } from '../../types/observationFacts'
 import { useI18n } from '../../i18n'
 import { InfoHint } from '../InfoHint'
+import { cloudRangeText, tonight } from './tonight'
 
 export function ViewingConditionsSummary({ facts, compact = false }: { facts: ObservationFacts; compact?: boolean }) {
   const { t, language } = useI18n()
@@ -28,9 +29,11 @@ export function ViewingConditionsSummary({ facts, compact = false }: { facts: Ob
     AURORA_UNAVAILABLE: t('conditionsNoAurora'), CLOUD_UNAVAILABLE: t('conditionsNoCloud'),
     NO_SHARED_TIME: t('conditionsNoOverlap'), NO_CURRENT_CLOUD_SAMPLE: t('conditionsNoCloud'), DARKNESS_UNAVAILABLE: t('conditionsNoDarkness'),
   }
+  const night = tonight(facts)
   if (compact) return <dl className="location-quick-facts" aria-live="polite">
     <div><dt>{t('nearbyActivityShort')}</dt><dd className={`local-activity-${localLevel}`}>{localValue == null ? t('conditionsNoAurora') : t(localValue < 18 ? 'localActivityLow' : localValue < 50 ? 'localActivityMedium' : 'localActivityHigh')}</dd></div>
     <div><dt>{t('conditionsTitle')}<InfoHint>{t('conditionsProbability')}</InfoHint></dt><dd className={`conditions-${level.toLowerCase()}`}>{t(labels[level])}</dd></div>
+    <div><dt>{language === 'zh' ? '今晚天黑后的云量' : 'Cloud after dark tonight'}</dt><dd>{night.neverDark ? language === 'zh' ? '天色不够暗' : 'Not dark enough' : night.clouds ? cloudRangeText(night.clouds) : '—'}</dd></div>
   </dl>
   return <div className="viewing-conditions">
     <div className="conditions-sky">

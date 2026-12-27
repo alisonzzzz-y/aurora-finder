@@ -1,5 +1,4 @@
-import { KpPeakForecast } from './KpPeakForecast'
-import { InfoHint } from '../InfoHint'
+import { SectionHint } from '../SectionHint'
 import type { AuroraMapData, AuroraMapPoint } from '../../types/auroraMap'
 import { useI18n } from '../../i18n'
 import { activityCoordinates, activityPointKey } from './activityAreaNames'
@@ -17,8 +16,8 @@ type Props = {
 export function CurrentActivityAreas({ data, points, areaNames, error, loading, selectedIndex, onSelect }: Props) {
   const { t } = useI18n()
 
-  return <section className="current-activity-areas" aria-labelledby="current-activity-title">
-    <h2 id="current-activity-title">{t('currentAreasTitle')}<InfoHint><p>{t('currentAreasNote')}</p><p>{t('activityAreasMapHint')}</p></InfoHint></h2>
+  return <section className="current-activity-areas" aria-label={t('currentAreasTitle')}>
+    <SectionHint><p>{t('currentAreasNote')}</p><p>{t('activityAreasMapHint')}</p></SectionHint>
     {loading && <p className="activity-areas-message" role="status">{t('activityAreasLoading')}</p>}
     {!loading && error && <p className="activity-areas-message" role="status">{t('activityAreasUnavailable')}</p>}
     {!loading && !error && data?.status === 'EXPIRED' && <p className="activity-areas-message" role="status">{t('activityAreasExpired')}</p>}
@@ -45,6 +44,5 @@ export function CurrentActivityAreas({ data, points, areaNames, error, loading, 
       })}
     </ol>}
     {!loading && !error && data?.status === 'CURRENT' && points.length === 0 && <p className="activity-areas-message">{t('activityAreasUnavailable')}</p>}
-    <KpPeakForecast />
   </section>
 }

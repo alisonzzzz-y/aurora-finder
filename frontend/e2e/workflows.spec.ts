@@ -32,6 +32,13 @@ async function selectDublin(page: Page) {
   await expect(input).toBeFocused()
 }
 
+async function openSection(page: Page, title: string) {
+  const section = page.locator('details.disclosure').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
+  await section.locator('summary').first().click()
+  await expect(section.locator('.disclosure-body')).toBeVisible()
+  return section
+}
+
 test.beforeEach(async ({ page }) => { await setup(page) })
 
 test('choosing a place opens its details at once and keeps focus, without navigation', async ({ page }) => {
@@ -48,6 +55,42 @@ test('choosing a place opens its details at once and keeps focus, without naviga
   await expect(page.locator('#location-details')).toContainText('Dublin')
   await expect(page.locator('.map-sidebar [role=combobox]')).not.toHaveAttribute('aria-activedescendant')
   expect(errors).toEqual([])
+})
+
+test('the page starts simple and loads a section only when it is opened', async ({ page }) => {
+  const requests: string[] = []
+  page.on('request', request => { if (request.url().includes('/api/v1/')) requests.push(new URL(request.url()).pathname) })
+  await page.reload()
+  await expect(page.locator('details.disclosure')).toHaveCount(8)
+  await expect(page.locator('details.disclosure[open]')).toHaveCount(0)
+  await expect(page.locator('.disclosure-body')).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Where do you want to see aurora?')
+  expect(requests).not.toContain('/api/v1/solar-wind')
+  const solar = await openSection(page, 'Live solar wind')
+  expect(requests).toContain('/api/v1/solar-wind')
+  await solar.locator('summary').first().press('Enter')
+  await expect(solar.locator('.disclosure-body')).toBeHidden()
+})
+
+test('the detailed forecast opens from the place summary', async ({ page }) => {
+  await selectDublin(page)
+  await expect(page.locator('#location-details .disclosure-body')).toHaveCount(0)
+  await expect(page.locator('#night-forecast .disclosure-summary')).toContainText('Dark enough tonight')
+  await page.getByRole('button', { name: 'View detailed forecast' }).click()
+  await expect(page.locator('#night-forecast .cloud-forecast-card')).toBeVisible()
+  await expect(page.locator('#night-forecast > summary')).toBeFocused()
+  await expect(page.locator('#night-forecast > summary')).toBeInViewport()
+  await page.locator('.map-sidebar').getByRole('button', { name: 'Compare nearby places' }).click()
+  await expect(page.locator('#nearby-places').getByRole('button', { name: 'Find and compare' })).toBeVisible()
+  await page.locator('.map-sidebar').getByRole('button', { name: 'Add to comparison' }).click()
+  await expect(page.locator('#location-comparison .comparison-row')).toContainText('Dublin')
+})
+
+test('a popular destination opens its summary directly', async ({ page }) => {
+  await page.route('**/api/v1/facts/3413829', route => route.fulfill({ json: { ...facts, outlook: { ...facts.outlook, location: { ...place, id: 3413829, name: 'Reykjavik', country: 'Iceland' } } } }))
+  await page.getByRole('button', { name: 'Reykjavik', exact: true }).click()
+  await expect(page.locator('.map-sidebar-location-panel h2')).toHaveText('Reykjavik, Iceland')
+  await expect(page.locator('.location-quick-facts')).toContainText('Cloud after dark tonight')
 })
 
 test('IME Enter does not select the highlighted autocomplete option', async ({ page }) => {
@@ -185,6 +228,7 @@ test('assistant drag resize and close stay inside usable viewport', async ({ pag
 })
 
 test('history gaps preserve chart nodes and layout', async ({ page }) => {
+  await openSection(page, 'History and observation review')
   const slider = page.locator('.history-timeline input[type=range]')
   await expect(slider).toBeVisible()
   const charts = page.locator('.history-plots svg')
@@ -202,6 +246,7 @@ test('history gaps preserve chart nodes and layout', async ({ page }) => {
 })
 
 test('timezone search supports keyboard selection and escape', async ({ page }) => {
+  await openSection(page, 'Global aurora activity trend')
   await page.locator('.timezone-search-toggle').click()
   const input = page.locator('.timezone-search-panel input')
   await input.fill('Tokyo'); await input.press('Enter')
@@ -225,21 +270,27 @@ function fakeYouTubeApi(event: 'play' | 'error') {
 
 test('camera viewer reports a playing stream', async ({ page }) => {
   await page.route('https://www.youtube.com/iframe_api', route => route.fulfill({ contentType: 'text/javascript', body: fakeYouTubeApi('play') }))
+  const section = await openSection(page, 'Aurora cameras')
   await page.getByRole('button', { name: 'Start viewing: Churchill, Canada' }).click()
   const viewer = page.locator('.camera-viewer').first()
   await expect(viewer).toHaveAttribute('data-status', 'playing')
   await expect(viewer.locator('iframe')).toHaveAttribute('title', 'Churchill, Canada')
   await expect(page.locator('.camera-notice')).toHaveCount(0)
+  // A closed section must not keep a video playing.
+  await section.locator('summary').first().click()
+  await expect(page.locator('.camera-viewer')).toHaveCount(0)
 })
 
 test('camera viewer explains a stream that cannot play', async ({ page }) => {
   await page.route('https://www.youtube.com/iframe_api', route => route.fulfill({ contentType: 'text/javascript', body: fakeYouTubeApi('error') }))
+  await openSection(page, 'Aurora cameras')
   await page.getByRole('button', { name: 'Start viewing: Churchill, Canada' }).click()
   await expect(page.locator('.camera-viewer').first()).toHaveAttribute('data-status', 'unavailable')
   await expect(page.locator('.camera-notice')).toContainText('cannot play right now')
 })
 
 test('camera viewer falls back to the plain embed when the player API is blocked', async ({ page }) => {
+  await openSection(page, 'Aurora cameras')
   await page.getByRole('button', { name: 'Start viewing: Churchill, Canada' }).click()
   const viewer = page.locator('.camera-viewer').first()
   await expect(viewer).toHaveAttribute('data-status', 'fallback')
@@ -274,6 +325,7 @@ test('background alerts subscribe with the page language and unsubscribe', async
   })
   await page.reload()
   await page.getByRole('button', { name: 'English', exact: true }).click()
+  await page.getByText('Strong activity alerts', { exact: true }).click()
   await page.getByRole('button', { name: 'Alert me after closing the page' }).click()
   await expect(page.getByRole('button', { name: 'Turn off background alerts' })).toHaveAttribute('aria-pressed', 'true')
   expect(posts[0]).toEqual({ path: '/api/v1/push/subscriptions', body: { endpoint: 'https://fcm.googleapis.com/fcm/send/test', keys: { p256dh: 'p', auth: 'a' }, language: 'en' } })
@@ -285,13 +337,11 @@ test('background alerts subscribe with the page language and unsubscribe', async
 test('a chosen place follows the page language in every place it is shown', async ({ page }) => {
   await page.route(`**/api/v1/locations/${place.id}?language=zh`, route => route.fulfill({ json: { ...place, name: '都柏林', region: '倫斯特省', subregion: '', country: '爱尔兰' } }))
   await selectDublin(page)
-  const sidebarName = page.locator('.map-sidebar-location-panel h3')
+  const sidebarName = page.locator('.map-sidebar-location-panel h2')
   await expect(sidebarName).toContainText('Dublin')
   await page.getByRole('button', { name: '简体中文' }).click()
   await expect(sidebarName).toHaveText('都柏林, 爱尔兰')
-  await expect(page.locator('#location-details-title')).toHaveText('都柏林的极光与观测条件')
-  await expect(page.locator('.selected-location-heading h2')).toContainText('都柏林, 爱尔兰')
-  await expect(page.locator('.selected-place-confirmation')).toHaveText(/都柏林, 伦斯特省, 爱尔兰/)
+  await expect(page.locator('#location-details-title')).toContainText('都柏林的详细预报')
   await page.getByRole('button', { name: 'English', exact: true }).click()
   await expect(sidebarName).toContainText('Dublin')
 })
@@ -299,6 +349,7 @@ test('a chosen place follows the page language in every place it is shown', asyn
 test('failure messages and search examples follow the page language', async ({ page }) => {
   await page.getByRole('button', { name: '简体中文' }).click()
   await expect(page.locator('.map-sidebar [role=combobox]')).toHaveAttribute('placeholder', /都柏林/)
+  await openSection(page, '未来三天极光活动趋势')
   await expect(page.getByText('地磁预报暂时不可用。')).toBeVisible()
   await expect(page.getByText('The geomagnetic forecast is unavailable right now.')).toHaveCount(0)
 })
@@ -313,8 +364,7 @@ test('a section that fails while the backend wakes keeps loading and fills in by
     }
     return route.fulfill({ json: { status: 'CURRENT', station: 'Fixture station', updatedAt: '2026-10-26T11:00:00Z', alert: 'green', color: '#33ff33', attribution: 'Fixture', license: 'Fixture', sourceUrl: 'https://example.test', points: [] } })
   })
-  await page.reload()
-  const section = page.locator('.monitoring-section').filter({ hasText: 'Regional magnetic activity' })
+  const section = await openSection(page, 'Regional magnetic activity')
   await expect.poll(() => failures).toBeGreaterThan(0)
   await expect(section.getByRole('status')).toHaveText('Loading data…')
   failing = false

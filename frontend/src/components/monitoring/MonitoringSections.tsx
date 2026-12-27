@@ -6,6 +6,7 @@ import { fetchJson } from '../../api/fetchJson'
 import { transientRetryDelay } from '../../api/requestError'
 import type { ObservationFacts } from '../../types/observationFacts'
 import { InfoHint } from '../InfoHint'
+import { SectionHint } from '../SectionHint'
 import { EvidenceChart, type EvidencePoint } from './EvidenceChart'
 import './MonitoringSections.css'
 import { CameraViewer } from './CameraViewer'
@@ -59,49 +60,57 @@ function useMonitoring<T>(path: string, revision = '') {
   }, [path, revision])
   return result.path === path ? result : { path, data: null, failed: false }
 }
-export function MonitoringSections({ facts }: { facts: ObservationFacts | null }) {
+function utcTime(at: string, locale: string) {
+  return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(new Date(at)) + ' UTC'
+}
+export function RegionalActivity() {
   const { language } = useI18n()
   const c = copy[language]
   const locale = language === 'zh' ? 'zh-CN' : 'en'
-  const solar = useMonitoring<Solar>('/api/v1/solar-wind')
   const regional = useMonitoring<Regional>('/api/v1/regional-activity')
   const r = regional.data
   const last = r?.points.at(-1), previous = r?.points.at(-2)
   const recentPair = last && previous && Date.parse(last.at) - Date.parse(previous.at) <= 7200000
-  const time = (at: string) => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(new Date(at)) + ' UTC'
-  return <>
-    <section className="home-section-band home-section-band-odd monitoring-section">
-      <h2>{c.regional}<InfoHint>{c.regionHelp}</InfoHint></h2>
-      {!r ? <p role="status">{regional.failed ? c.unavailable : c.loading}</p> : r.status === 'UNAVAILABLE' ? <p>{c.unavailable}</p> : <>
-        <div className="monitoring-headline"><strong>{language === 'zh' ? r.station.replace(/, UK$/, '，英国') : r.station}</strong><span style={{ color: r.color ?? undefined }}>{r.status === 'STALE' ? c.stale : c[r.alert as 'green' | 'yellow' | 'amber' | 'red'] ?? r.alert}</span></div>
-        {r.status === 'CURRENT' && recentPair && <p>{last.value > previous.value ? c.rising : last.value < previous.value ? c.falling : c.steady}</p>}
-        <EvidenceChart points={r.points} unit="nT" label={c.regional} locale={locale} maxGapMinutes={90} />
-        <p className="monitoring-source">{c.source}: <a href={r.sourceUrl} target="_blank" rel="noreferrer">AuroraWatch UK ↗</a><InfoHint>{r.attribution} · {r.license}{r.updatedAt && ` · ${time(r.updatedAt)}`}</InfoHint></p>
-      </>}
-    </section>
-    <section className="home-section-band home-section-band-even monitoring-section">
-      <h2>{c.solar}<InfoHint>{c.solarHelp}</InfoHint></h2>
-      {!solar.data ? <p role="status">{solar.failed ? c.unavailable : c.loading}</p> : <>
-        <div className="monitoring-plots">{solar.data.series.map(series => <article key={series.id}>
-          <h3>{c[series.id as 'Bz' | 'Bt' | 'speed']}</h3>
-          <strong className="monitoring-value">{series.status !== 'CURRENT' ? series.status === 'STALE' ? c.stale : c.unavailable : `${series.points.at(-1)?.value.toFixed(2)} ${series.unit}`}</strong>
-          {series.points.length > 0 && <EvidenceChart points={series.points} unit={series.unit} label={c[series.id as 'Bz' | 'Bt' | 'speed']} locale={locale} />}
-        </article>)}</div>
-        <p className="monitoring-source">{c.source}: <a href={solar.data.sourceUrl} target="_blank" rel="noreferrer">NOAA ↗</a><InfoHint>{time(solar.data.retrievedAt)}</InfoHint></p>
-      </>}
-    </section>
-    <section className="home-section-band home-section-band-odd monitoring-section">
-      <h2>{c.cameras}<InfoHint>{c.cameraHelp} {c.cameraTime}</InfoHint></h2>
-      <div className="camera-links">
-        <CameraViewer name={language === 'zh' ? '丘吉尔，加拿大' : 'Churchill, Canada'} source="Explore.org · Polar Bears International" url="https://polarbearsinternational.org/education/live/northern-lights-cams/" videoId="a0i1Kg6fROg" language={language} />
-        <CameraViewer name={language === 'zh' ? '雷克雅未克，冰岛' : 'Reykjavík, Iceland'} source="Aurora Reykjavík" url="https://aurorareykjavik.is/aurora-forecast/" videoId="exshoGpNXZk" language={language} />
-        <CameraViewer name={language === 'zh' ? '塔斯曼，新西兰' : 'Tasman, New Zealand'} source="WISP Media" url="https://www.youtube.com/@WISPmedia/streams" videoId="gfJ4wIhnULQ" language={language} />
-      </div>
-    </section>
-    <ObservationHistory key={facts?.outlook.location.id ?? 'default'} facts={facts} />
-  </>
+  return <section className="monitoring-section" aria-label={c.regional}>
+    <SectionHint>{c.regionHelp}</SectionHint>
+    {!r ? <p role="status">{regional.failed ? c.unavailable : c.loading}</p> : r.status === 'UNAVAILABLE' ? <p>{c.unavailable}</p> : <>
+      <div className="monitoring-headline"><strong>{language === 'zh' ? r.station.replace(/, UK$/, '，英国') : r.station}</strong><span style={{ color: r.color ?? undefined }}>{r.status === 'STALE' ? c.stale : c[r.alert as 'green' | 'yellow' | 'amber' | 'red'] ?? r.alert}</span></div>
+      {r.status === 'CURRENT' && recentPair && <p>{last.value > previous.value ? c.rising : last.value < previous.value ? c.falling : c.steady}</p>}
+      <EvidenceChart points={r.points} unit="nT" label={c.regional} locale={locale} maxGapMinutes={90} />
+      <p className="monitoring-source">{c.source}: <a href={r.sourceUrl} target="_blank" rel="noreferrer">AuroraWatch UK ↗</a><InfoHint>{r.attribution} · {r.license}{r.updatedAt && ` · ${utcTime(r.updatedAt, locale)}`}</InfoHint></p>
+    </>}
+  </section>
 }
-function ObservationHistory({ facts }: { facts: ObservationFacts | null }) {
+export function SolarWind() {
+  const { language } = useI18n()
+  const c = copy[language]
+  const locale = language === 'zh' ? 'zh-CN' : 'en'
+  const solar = useMonitoring<Solar>('/api/v1/solar-wind')
+  return <section className="monitoring-section" aria-label={c.solar}>
+    <SectionHint>{c.solarHelp}</SectionHint>
+    {!solar.data ? <p role="status">{solar.failed ? c.unavailable : c.loading}</p> : <>
+      <div className="monitoring-plots">{solar.data.series.map(series => <article key={series.id}>
+        <h3>{c[series.id as 'Bz' | 'Bt' | 'speed']}</h3>
+        <strong className="monitoring-value">{series.status !== 'CURRENT' ? series.status === 'STALE' ? c.stale : c.unavailable : `${series.points.at(-1)?.value.toFixed(2)} ${series.unit}`}</strong>
+        {series.points.length > 0 && <EvidenceChart points={series.points} unit={series.unit} label={c[series.id as 'Bz' | 'Bt' | 'speed']} locale={locale} />}
+      </article>)}</div>
+      <p className="monitoring-source">{c.source}: <a href={solar.data.sourceUrl} target="_blank" rel="noreferrer">NOAA ↗</a><InfoHint>{utcTime(solar.data.retrievedAt, locale)}</InfoHint></p>
+    </>}
+  </section>
+}
+export function AuroraCameras() {
+  const { language } = useI18n()
+  const c = copy[language]
+  return <section className="monitoring-section" aria-label={c.cameras}>
+    <SectionHint>{c.cameraHelp} {c.cameraTime}</SectionHint>
+    <div className="camera-links">
+      <CameraViewer name={language === 'zh' ? '丘吉尔，加拿大' : 'Churchill, Canada'} source="Explore.org · Polar Bears International" url="https://polarbearsinternational.org/education/live/northern-lights-cams/" videoId="a0i1Kg6fROg" language={language} />
+      <CameraViewer name={language === 'zh' ? '雷克雅未克，冰岛' : 'Reykjavík, Iceland'} source="Aurora Reykjavík" url="https://aurorareykjavik.is/aurora-forecast/" videoId="exshoGpNXZk" language={language} />
+      <CameraViewer name={language === 'zh' ? '塔斯曼，新西兰' : 'Tasman, New Zealand'} source="WISP Media" url="https://www.youtube.com/@WISPmedia/streams" videoId="gfJ4wIhnULQ" language={language} />
+    </div>
+  </section>
+}
+export function ObservationHistory({ facts }: { facts: ObservationFacts | null }) {
   const { language } = useI18n(), c = copy[language], locale = language === 'zh' ? 'zh-CN' : 'en'
   const shownPlace = useLocalizedPlace(facts?.outlook.location ?? null)
   const places: { id: number; name: string }[] = language === 'zh'
@@ -125,8 +134,8 @@ function ObservationHistory({ facts }: { facts: ObservationFacts | null }) {
     : null
   const selectTime = (value:number) => setSelectedAt(new Date(value).toISOString())
   const format = (at: string) => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(new Date(at)) + ' UTC'
-  return <section className="home-section-band home-section-band-even monitoring-section">
-    <h2>{c.history}<InfoHint>{c.historyHelp}</InfoHint></h2>
+  return <section className="monitoring-section" aria-label={c.history}>
+    <SectionHint>{c.historyHelp}</SectionHint>
     <div className="history-controls"><label>{c.choose}<select value={locationId} onChange={e => { setLocationId(Number(e.target.value)); setSelectedAt('') }}>{places.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
       {snapshots.length > 0 && <div className="history-timeline">
         <div className="history-days" aria-label={language==='zh'?'选择日期（UTC）':'Choose date (UTC)'}>{historyDays(start,end).map(day=><button className="comparison-action" key={day} type="button" aria-pressed={Math.floor(cursor/86400000)===Math.floor(day/86400000)} onClick={()=>selectTime(Math.max(start,Math.min(end,day+cursor%86400000)))}>{new Intl.DateTimeFormat(locale,{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(day))}</button>)}</div>

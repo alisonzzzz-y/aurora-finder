@@ -1,6 +1,6 @@
-.cloud-forecast-card { margin-top: 24px; padding: 22px 0 0; border-top: 1px solid var(--line); background: transparent; }
-.cloud-forecast-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.cloud-forecast-heading h2 { margin: 0; font-size: 18.8px; }
+.cloud-forecast-card { margin-top: 20px; }
+.cloud-forecast-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
+.cloud-forecast-heading h2 { margin: 0; font-size: 16px; }
 .cloud-forecast-heading > a, .cloud-forecast-credit a { color: var(--accent); }
 .cloud-forecast-message, .cloud-forecast-note, .cloud-forecast-credit { color: var(--muted); font-size: 15.04px; line-height: 1.6; }
 .cloud-forecast-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; list-style: none; padding: 0; margin: 20px 0 12px; }

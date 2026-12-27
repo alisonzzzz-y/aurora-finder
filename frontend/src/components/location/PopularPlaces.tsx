@@ -14,14 +14,14 @@ for (const place of places) {
   storePlaceNames(place.id, 'en', place)
   storePlaceNames(place.id, 'zh', { name: place.zh, region: '', subregion: '', country: place.countryZh })
 }
-export function PopularPlaces({onSelect}:{onSelect:(place:Location)=>void}) {
-  const {language}=useI18n(), zh=language==='zh'
-  const [north,south]=[places.filter(p=>p.latitude>0),places.filter(p=>p.latitude<0)]
-  return <section className="popular-places" aria-labelledby="popular-title"><h2 id="popular-title">{zh?'热门观测目的地':'Popular aurora destinations'}<InfoHint>{zh?'根据当地官方旅游资料精选，非用户访问量排名，也不是今晚观测保证。点击查看当前条件，市区光污染与具体观测点视野需另行确认。':'Selected from official destination guides, not ranked by visitor counts. This does not guarantee aurora tonight. Check current conditions; city lights and sightlines vary.'}</InfoHint></h2>
-    {[north,south].map((group,index)=><div key={index}><h3>{zh?index===0?'北极光':'南极光':index===0?'Northern lights':'Southern lights'}</h3><div className="popular-grid">{group.map(place=><article key={place.id}>
-      <h4>{zh?place.zh:place.name}</h4><p>{zh?place.countryZh:place.country}</p>
-      <button type="button" className="comparison-action" onClick={()=>onSelect(place)}>{zh?'查看当前条件':'Check current conditions'}</button>
-      <a href={place.source} target="_blank" rel="noreferrer">{zh?'来源：目的地指南':'Source: destination guide'} ↗</a>
-    </article>)}</div></div>)}
-  </section>
+export function PopularPlaces({ onSelect }: { onSelect: (place: Location) => void }) {
+  const { language } = useI18n()
+  const zh = language === 'zh'
+  return <div className="popular-places" role="group" aria-label={zh ? '热门观测目的地' : 'Popular aurora destinations'}>
+    <span className="popular-label">{zh ? '热门' : 'Popular'}<InfoHint>
+      <p>{zh ? '根据当地官方旅游资料精选，非用户访问量排名，也不是今晚观测保证。市区光污染与具体观测点视野需另行确认。' : 'Selected from official destination guides, not ranked by visitor counts. This does not guarantee aurora tonight. City lights and sightlines vary.'}</p>
+      <p>{zh ? '来源：' : 'Sources: '}{places.map((place, index) => <span key={place.id}>{index > 0 && ' · '}<a href={place.source} target="_blank" rel="noreferrer">{zh ? place.zh : place.name} ↗</a></span>)}</p>
+    </InfoHint></span>
+    {places.map(place => <button type="button" key={place.id} onClick={() => onSelect(place)}>{zh ? place.zh : place.name}</button>)}
+  </div>
 }
