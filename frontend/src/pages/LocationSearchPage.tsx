@@ -90,7 +90,7 @@ export function LocationSearchPage({ busy, facts, error, onSelect }: Props) {
           <h2>{t('auroraForecast')}<InfoHint>{t('mapScopeNote')}</InfoHint></h2>
           <span>{t('shortRange')}</span>
         </div>
-        <LocationSearch busy={busy} onSelect={selectLocation} />
+        <LocationSearch busy={busy} selectOnChoose onSelect={selectLocation} />
         <StormActivityAlert />
         <div className="map-sidebar-content">
           {(hasLocationRequest || comparisonPlaces.length > 0) && <div className="map-sidebar-switch" role="group" aria-label={t('mapSidebarView')}>
