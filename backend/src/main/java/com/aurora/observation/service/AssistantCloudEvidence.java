@@ -8,6 +8,7 @@ import java.util.regex.Pattern;
 
 /** Restricts assistant weather evidence to one place and one requested local window. */
 final class AssistantCloudEvidence {
+    private static final int MORNING_HOUR = 6;
     private static final Pattern ISO_DATE = Pattern.compile("(?<!\\d)(\\d{4}-\\d{2}-\\d{2})(?!\\d)");
     private static final Pattern MONTH_DAY = Pattern.compile("(?<!\\d)(?:(\\d{4})年)?(\\d{1,2})月(\\d{1,2})[日号]?");
     private static final Pattern ENGLISH_DATE = Pattern.compile("(?i)\\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?\\b");
@@ -88,14 +89,23 @@ final class AssistantCloudEvidence {
         return offsets.size() == 1 ? today.plusDays(offsets.iterator().next()) : null;
     }
 
+    /**
+     * The night that "tonight" refers to. Shortly after midnight it is still the night in progress. From 06:00 it
+     * is the coming evening, even where a winter morning is still dark and the outlook keeps the earlier date.
+     */
+    static LocalDate tonight(ObservationFactsResponse facts) {
+        var local = facts.generatedAtUtc().atZone(ZoneId.of(facts.outlook().location().timezone()));
+        LocalDate today = local.toLocalDate();
+        if (facts.outlook().nights() == null || facts.outlook().nights().isEmpty()) return today;
+        LocalDate first = facts.outlook().nights().getFirst().localDate();
+        return first.isBefore(today) && local.getHour() >= MORNING_HOUR ? today : first;
+    }
+
     static Window select(ObservationFactsResponse facts, String requestTime, LocalDate toolDate) {
         Location place = facts.outlook().location();
         ZoneId zone = ZoneId.of(place.timezone());
         Instant now = facts.generatedAtUtc();
-        // Relative words follow the app's night: after midnight, tonight is still the night in progress.
-        LocalDate tonight = facts.outlook().nights() == null || facts.outlook().nights().isEmpty()
-                ? now.atZone(zone).toLocalDate() : facts.outlook().nights().getFirst().localDate();
-        LocalDate requested = requestedDate(requestTime, tonight);
+        LocalDate requested = requestedDate(requestTime, tonight(facts));
         LocalDate date = toolDate == null ? requested : toolDate;
         if (toolDate != null && requested != null && !toolDate.equals(requested)) {
             throw new RequestedDateMismatchException(requested);

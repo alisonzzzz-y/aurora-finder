@@ -194,6 +194,44 @@ class AssistantTimeWindowTest {
         assertEquals(21.5,tomorrow.points().getFirst().cloudCoverPercent());
     }
 
+    @Test void aDarkWinterMorningMeansTheComingEveningNotTheNightThatIsEnding() {
+        // At 07:48 it is still dark, so the outlook keeps the earlier date, but people mean the evening ahead.
+        var facts = facts("America/Anchorage",Instant.parse("2026-12-27T16:48:00Z"),false,LocalDate.of(2026,12,26));
+        assertEquals(LocalDate.of(2026,12,27),AssistantCloudEvidence.tonight(facts));
+        var tonight = AssistantCloudEvidence.select(facts,"around midnight tonight",null);
+        assertEquals(LocalDate.of(2026,12,27),tonight.localDate());
+        assertEquals(List.of(21.5,12.3),tonight.points().stream().map(WeatherCloudPoint::cloudCoverPercent).toList());
+        assertEquals(LocalDate.of(2026,12,28),AssistantCloudEvidence.select(facts,"明晚",null).localDate());
+        assertDoesNotThrow(()->AssistantCloudEvidence.select(facts,"tonight",LocalDate.of(2026,12,27)));
+    }
+
+    @Test void theModelIsToldWhichDateTonightIsAndWhetherItIsUnderWay() {
+        assertEquals(List.of("2026-10-25","true"), tonightSeenByModel(facts("Europe/Dublin",Instant.parse("2026-10-26T00:30:00Z"),false,LocalDate.of(2026,10,25))));
+        assertEquals(List.of("2026-10-26","false"), tonightSeenByModel(facts("Europe/Dublin",NOW,false)));
+    }
+
+    private List<String> tonightSeenByModel(ObservationFactsResponse facts) {
+        var provider = mock(OpenAiAssistantProvider.class);
+        var tools = mock(ObservationToolsService.class);
+        when(tools.getLocalNightFacts(42)).thenReturn(facts);
+        var call = mapper.createObjectNode().put("type","function_call").put("name","get_local_night_facts")
+                .put("call_id","facts").put("arguments","{\"location_id\":42}");
+        var answer = mapper.createObjectNode().set("output", mapper.createArrayNode().add(
+                mapper.createObjectNode().put("type","message").set("content",mapper.createArrayNode().add(
+                        mapper.createObjectNode().put("type","output_text").put("text","Done.")))));
+        when(provider.respond(anyString(), any(), any())).thenReturn(
+                mapper.createObjectNode().set("output", mapper.createArrayNode().add(call)), answer);
+        var inputs = org.mockito.ArgumentCaptor.forClass(ArrayNode.class);
+        new AssistantService(provider,tools,mapper).chat(new AssistantChatRequest("Tonight?","en",42L,List.of()));
+        verify(provider, times(2)).respond(anyString(), inputs.capture(), any());
+        for (var item : inputs.getValue()) {
+            if (!"function_call_output".equals(item.path("type").asText())) continue;
+            var window = mapper.readTree(item.path("output").asText()).path("assistantCloudWindow");
+            return List.of(window.path("tonightLocalDate").asText(), window.path("nightInProgress").asText());
+        }
+        throw new AssertionError("No tool output was sent to the model");
+    }
+
     @Test void autumnDstNightHasTwentyFiveHoursAndSpringHasTwentyThree() {
         var autumn=AssistantCloudEvidence.select(facts("Europe/Dublin",Instant.parse("2026-10-24T08:00:00Z"),false),"tonight",null);
         var spring=AssistantCloudEvidence.select(facts("Europe/Dublin",Instant.parse("2026-03-28T08:00:00Z"),false),"tonight",null);

@@ -226,11 +226,29 @@ public class LocationService {
                         || isHan(locationToken) && locationToken.length() >= 2 && queryToken.startsWith(locationToken)));
     }
 
+    /**
+     * The first match when it is the only one with exactly the name that was typed, so "Reykjavik" is the city
+     * and not also Reykjavik Airport. Several places with the same name stay ambiguous.
+     */
+    static Optional<Location> onlyExactMatch(String query, List<Location> matches) {
+        List<String> typed = searchTokens(query);
+        List<Location> exact = matches.stream().filter(place -> {
+            List<String> name = searchTokens(place.name());
+            if (name.isEmpty() || typed.size() < name.size() || !typed.subList(0, name.size()).equals(name)) return false;
+            // Anything after the name must be its region or country, as in "Reykjavik, Iceland".
+            List<String> area = java.util.stream.Stream.of(place.region(), place.subregion(), place.country())
+                    .filter(value -> value != null && !value.isBlank())
+                    .flatMap(value -> searchTokens(value).stream()).toList();
+            return area.containsAll(typed.subList(name.size(), typed.size()));
+        }).toList();
+        return exact.size() == 1 && exact.getFirst().equals(matches.getFirst()) ? Optional.of(exact.getFirst()) : Optional.empty();
+    }
+
     private boolean isHan(String value) {
         return value.codePoints().allMatch(point -> Character.UnicodeScript.of(point) == Character.UnicodeScript.HAN);
     }
 
-    private List<String> searchTokens(String value) {
+    private static List<String> searchTokens(String value) {
         String normalized = foldLettersWithoutDecomposition(Normalizer.normalize(value, Normalizer.Form.NFD)
                 .replaceAll("\\p{M}", "")
                 .toLowerCase(Locale.ROOT))
@@ -240,7 +258,7 @@ public class LocationService {
     }
 
     /** NFD leaves letters such as ø and æ whole, so "Tromso" would never match "Tromsø" without this. */
-    private String foldLettersWithoutDecomposition(String value) {
+    private static String foldLettersWithoutDecomposition(String value) {
         StringBuilder folded = new StringBuilder(value.length());
         value.codePoints().forEach(point -> folded.append(switch (point) {
             case 'ø' -> "o";

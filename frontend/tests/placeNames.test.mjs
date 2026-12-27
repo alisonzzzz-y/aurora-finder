@@ -6,6 +6,7 @@ const names = (name, country = '') => ({ name, region: '', subregion: '', countr
 
 test('Chinese names are shown in Simplified characters and English ones are left alone', () => {
   assert.equal(displayNames(names('倫敦'), 'zh').name, '伦敦')
+  assert.equal(displayNames(names('華盛頓', '費爾法克斯縣'), 'zh').name, '华盛顿')
   assert.equal(displayNames(names('Tromsø'), 'en').name, 'Tromsø')
 })
 

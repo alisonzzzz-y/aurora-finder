@@ -17,6 +17,8 @@ import java.util.Objects;
 @Service
 public class ObservationToolsService {
     private final com.aurora.observation.monitoring.ObservationHistoryService history;
+    private static final java.time.Duration KP_PERIOD = java.time.Duration.ofHours(3);
+
     private final java.time.Clock clock;
     private final LocationService locations;
     private final ObservationFactsService facts;
@@ -43,6 +45,11 @@ public class ObservationToolsService {
         return locations.search(query);
     }
 
+    /** The same candidates, named in the language of the answer so the user can choose between them. */
+    public List<Location> searchPlaces(String query, String language) {
+        return locations.search(query, language);
+    }
+
     /** Selects one explicitly requested local date from the supported three-night window. */
     public NightOutlook getNightOutlook(long locationId, LocalDate localDate) {
         Objects.requireNonNull(localDate, "localDate");
@@ -59,8 +66,36 @@ public class ObservationToolsService {
         return facts.forLocation(locationId);
     }
 
-    public KpIndexResponse getGlobalKpForecast() {
-        return kpIndex.latest();
+    public record KpPeriod(java.time.Instant periodStart, java.time.Instant periodEnd, double kp,
+            com.aurora.observation.dto.KpIndexType type) {}
+
+    /** NOAA labels the rest of the current UTC day ESTIMATED, so those periods are still ahead even though they are not PREDICTED. */
+    public record GlobalKpForecast(java.time.Instant queriedAtUtc, java.time.Instant retrievedAt, String source,
+            String scope, KpPeriod latestCompleted, KpPeriod highestUpcoming, List<KpPeriod> highestByUtcDate,
+            List<KpPeriod> upcoming) {}
+
+    public GlobalKpForecast getGlobalKpForecast() {
+        var now = clock.instant();
+        KpIndexResponse data = kpIndex.latest();
+        var periods = data.records().stream()
+                .map(r -> new KpPeriod(r.periodStart(), r.periodStart().plus(KP_PERIOD), r.kp(), r.type()))
+                .sorted(java.util.Comparator.comparing(KpPeriod::periodStart)).toList();
+        var upcoming = periods.stream().filter(period -> period.periodEnd().isAfter(now)).toList();
+        var completed = periods.stream().filter(period -> !period.periodEnd().isAfter(now)).toList();
+        var byDate = new java.util.TreeMap<LocalDate, KpPeriod>();
+        for (KpPeriod period : upcoming) {
+            byDate.merge(period.periodStart().atZone(java.time.ZoneOffset.UTC).toLocalDate(), period, ObservationToolsService::higher);
+        }
+        return new GlobalKpForecast(now, data.retrievedAt(), data.source(),
+                "Global three-hour periods that have not ended yet. ESTIMATED and PREDICTED periods here are all forecast values.",
+                completed.isEmpty() ? null : completed.getLast(),
+                upcoming.stream().reduce(ObservationToolsService::higher).orElse(null),
+                List.copyOf(byDate.values()), upcoming);
+    }
+
+    /** The earlier period wins a tie. */
+    private static KpPeriod higher(KpPeriod first, KpPeriod second) {
+        return second.kp() > first.kp() ? second : first;
     }
 
     public record RecentGeomagneticHistory(java.time.Instant queriedAtUtc, java.time.Instant retrievedAt,

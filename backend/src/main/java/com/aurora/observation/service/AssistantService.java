@@ -36,6 +36,9 @@ public class AssistantService {
             "(?i)\\b(?:correction|corrected|actually|i mean|to correct)\\b|更正|修正|改为|应为|更准确地说");
     private static final String INSTRUCTIONS = """
             You are the read-only assistant inside Aurora Finder. Answer in the user's requested language.
+            Help only with aurora, space weather, clouds, darkness, night-sky viewing and planning, places in that context,
+            and this app. For any other request, such as poems, code, homework or general chat, do not do the task and
+            call no tools: say in one or two friendly sentences what you can help with. Answer a greeting or thanks briefly.
             Use the provided tools for current aurora, geomagnetic, cloud, darkness, location, and source facts.
             Do not rely on remembered forecast data. Never invent observations, dates, source status, or a person's
             probability of seeing aurora. The OVATION value is a model signal, not a calibrated viewing probability.
@@ -49,6 +52,9 @@ public class AssistantService {
             user-provided, not independently verified. Do not substitute current conditions for a past night.
             After resolving the place, call get_local_history for the requested local date; it does not require
             get_local_night_facts or a date from the current forecast window. Historical dates are allowed.
+            For current or upcoming Kp, call get_global_kp_forecast. Every period in its upcoming list is still ahead or
+            in progress, including those typed ESTIMATED. For the highest value from now on, use highestUpcoming; for a
+            shorter span, compare every upcoming period in that span. State the period's start, end and time zone.
             Explain basic aurora science when helpful, but use tools for event-specific claims and cite their source.
             For questions about how often aurora has historically been visible in a city or region, state that this
             app has no validated local recurrence dataset and cannot give a reliable interval. Never estimate that
@@ -63,8 +69,10 @@ public class AssistantService {
             Never turn a rating or model signal into a viewing percentage or extend it to a whole night.
             The tool's assistantCloudWindow is the only source for hourly cloud answers. It contains a single
             place, requested local date, exact start/end instants and localSamples with dates and UTC offsets.
-            Tonight means the first localDate returned for that place. After midnight and before dawn it is still
-            the night that began the previous evening. The grouping window is local noon to next noon, not a
+            Tonight means assistantCloudWindow.tonightLocalDate for that place, and tomorrow night is the date after it.
+            If nightInProgress is true, that night began the previous evening and is still under way: name its date, say
+            that hours before localTimeNow have passed, and mention that the coming night can be checked too.
+            The grouping window is local noon to next noon, not a
             guarantee of darkness. The following morning belongs to that night.
             Never use an earlier morning, another night or another place to fill a missing requested window.
             For an explicit date not already selected, call get_night_cloud_forecast after get_local_night_facts.
@@ -104,6 +112,8 @@ public class AssistantService {
             invalid_request is different: read its message, correct the argument and call the tool again if the
             message gives a usable value, otherwise explain the limit. not_found means the selected place could not
             be found: ask for a city or place name instead of suggesting a retry.
+            In a Chinese answer write the HIGH, MEDIUM and LOW condition levels as 高, 中 and 低. Never show status codes
+            or field names such as NO_DATA or tonightLocalDate in any language; describe their meaning instead.
             Write place names exactly as the tools return them. A Chinese answer may use the place's usual Chinese
             name. Never replace a name with a similar one or add a region the tool did not return.
             Before finishing an hourly cloud summary, check that you have not assigned conflicting percentages to
@@ -164,6 +174,7 @@ public class AssistantService {
         }
         ToolContext toolContext = new ToolContext();
         toolContext.runId = runId;
+        toolContext.chinese = "zh".equalsIgnoreCase(request.language());
         toolContext.requestTime = AssistantCloudEvidence.requestTime(request.message(), history);
         if (request.locationId() != null && request.locationId() > 0) {
             toolContext.permittedLocationIds.add(request.locationId());
@@ -263,7 +274,11 @@ public class AssistantService {
             return (chinese ? "目前没有这段时间的云量数据，所以无法给出云量。"
                     : "There is no cloud data for this period right now, so I can't give cloud cover.") + examples;
         }
-        return (conflicting ? inconsistentCloudAnswer(chinese, hasReadings) : unverifiedCloudAnswer(chinese, hasReadings)) + examples;
+        if (hasReadings) {
+            return (chinese ? "为保证数字准确，下面直接列出天气来源的云量数据。"
+                    : "To keep the numbers exact, here are the cloud readings straight from the weather source.") + examples;
+        }
+        return conflicting ? inconsistentCloudAnswer(chinese) : unverifiedCloudAnswer(chinese);
     }
 
     private boolean hasConflictingCorrectedCloudValues(String answer) {
@@ -279,13 +294,10 @@ public class AssistantService {
         return false;
     }
 
-    private String inconsistentCloudAnswer(boolean chinese, boolean withSourceReadings) {
-        if (!withSourceReadings) return chinese
+    private String inconsistentCloudAnswer(boolean chinese) {
+        return chinese
                 ? "这条回答里的逐小时云量前后矛盾。请查看页面上的当地云量预报图。"
                 : "That answer gave conflicting hourly cloud values. Please check the local cloud forecast chart.";
-        return chinese
-                ? "这条回答里的逐小时云量前后矛盾，下面直接列出天气来源的数据。"
-                : "That answer gave conflicting hourly cloud values, so here are the weather source readings instead.";
     }
 
     private boolean hasUnsupportedHourlyCloudValues(String answer, ToolContext context) {
@@ -341,13 +353,10 @@ public class AssistantService {
                 : new BigDecimal("0.15");
     }
 
-    private String unverifiedCloudAnswer(boolean chinese, boolean withSourceReadings) {
-        if (!withSourceReadings) return chinese
+    private String unverifiedCloudAnswer(boolean chinese) {
+        return chinese
                 ? "这条回答里的逐小时云量无法与天气数据核对。请查看页面上的当地云量预报图。"
                 : "I couldn't verify the hourly cloud values in that answer. Please check the local cloud forecast chart.";
-        return chinese
-                ? "这条回答里的逐小时云量无法与天气数据核对，下面直接列出天气来源的数据。"
-                : "I couldn't verify the hourly cloud values in that answer, so here are the weather source readings instead.";
     }
 
     private String sourceCloudExamples(ToolContext context, boolean chinese) {
@@ -450,7 +459,7 @@ public class AssistantService {
 
         String country = countryMention(value);
         List<Location> narrowed = country == null ? candidates : candidates.stream()
-                .filter(candidate -> normalize(candidate.country()).equals(country)).toList();
+                .filter(candidate -> country.equals(countryMention(normalize(candidate.country())))).toList();
         if (country != null && narrowed.size() == 1) return narrowed.getFirst();
 
         List<Location> exact = narrowed.stream().filter(candidate -> {
@@ -471,9 +480,27 @@ public class AssistantService {
         String normalizedReply = normalize(reply);
         for (String field : new String[]{candidate.region(), candidate.subregion(), candidate.country()}) {
             String normalizedField = normalize(field);
-            if (normalizedField.length() > 3 && normalizedReply.contains(normalizedField)) return true;
+            if (normalizedField.matches("\\p{IsHan}+")) {
+                if (choosesChineseArea(normalizedReply, normalizedField, candidate)) return true;
+            } else if (normalizedField.length() > 3 && normalizedReply.contains(normalizedField)) return true;
         }
         return false;
+    }
+
+    /** True for a reply such as 伊利诺伊的那个, but not for a new question that only shares a country, such as 法国里昂今晚呢. */
+    private boolean choosesChineseArea(String reply, String area, Location candidate) {
+        String shortArea = withoutAreaSuffix(area);
+        if (shortArea.length() < 2 || !reply.contains(shortArea)) return false;
+        String rest = reply;
+        for (String field : new String[]{candidate.name(), candidate.region(), candidate.subregion(), candidate.country()}) {
+            String known = withoutAreaSuffix(normalize(field));
+            if (!known.isEmpty()) rest = rest.replace(known, "");
+        }
+        return rest.replaceAll("[州省郡县縣市的那个這这一是在选我要就吧呢\\s]", "").isEmpty();
+    }
+
+    private String withoutAreaSuffix(String area) {
+        return area.replaceFirst("(?<=\\p{IsHan}{2})[州省郡县縣市]$", "");
     }
 
     private String countryMention(String value) {
@@ -573,7 +600,10 @@ public class AssistantService {
     private Object runTool(String name, JsonNode arguments, ToolContext context) {
         return switch (name) {
             case "search_places" -> {
-                List<Location> candidates = tools.searchPlaces(requiredText(arguments, "query"));
+                String query = requiredText(arguments, "query");
+                List<Location> found = tools.searchPlaces(query);
+                List<Location> candidates = LocationService.onlyExactMatch(query, found).map(List::of)
+                        .orElseGet(() -> found.size() > 1 && context.chinese ? namedInChinese(query, found) : found);
                 context.latestCandidates = candidates;
                 if (candidates.size() == 1) {
                     context.permittedLocationIds.add(candidates.getFirst().id());
@@ -627,6 +657,16 @@ public class AssistantService {
         };
     }
 
+    /** Choices are shown to the user, so a Chinese page gets Chinese names. The search names stand in if that fails. */
+    private List<Location> namedInChinese(String query, List<Location> found) {
+        try {
+            List<Location> named = tools.searchPlaces(query, "zh");
+            return named != null && named.size() == found.size() ? named : found;
+        } catch (RuntimeException unavailable) {
+            return found;
+        }
+    }
+
     private void requirePermittedLocation(long locationId, ToolContext context) {
         if (!context.permittedLocationIds.contains(locationId)) {
             throw new LocationSelectionRequiredException(context.latestCandidates);
@@ -644,6 +684,11 @@ public class AssistantService {
         ObjectNode selected = objectMapper.valueToTree(window);
         selected.remove("points");
         selected.set("localSamples", objectMapper.valueToTree(AssistantCloudEvidence.localSamples(window)));
+        LocalDate tonight = AssistantCloudEvidence.tonight(facts);
+        var localNow = facts.generatedAtUtc().atZone(ZoneId.of(window.location().timezone()));
+        selected.put("localTimeNow", localNow.format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME));
+        selected.put("tonightLocalDate", tonight.toString());
+        selected.put("nightInProgress", tonight.isBefore(localNow.toLocalDate()));
         selected.put("windowMeaning", "Local noon to next noon for a requested night, or the next three hours for current conditions. Only future source samples are included; gaps are unknown.");
         result.set("assistantCloudWindow", selected);
         result.set("assistantDarkness", objectMapper.valueToTree(AssistantDarkness.nights(facts, window.localDate())));
@@ -737,6 +782,7 @@ public class AssistantService {
 
     private static final class ToolContext {
         private String runId;
+        private boolean chinese;
         private int toolSequence;
         private final Set<Long> permittedLocationIds = new HashSet<>();
         private List<Location> latestCandidates = List.of();
@@ -776,7 +822,7 @@ public class AssistantService {
                 objectMapper.createObjectNode(), List.of()));
         definitions.add(tool("get_local_history", "Read saved local forecast snapshots for a permitted location and historical local date (noon to next noon). Empty means no stored evidence, not no aurora. No current-night restriction.",
                 nightProperties, List.of("location_id", "local_date")));
-        definitions.add(tool("get_global_kp_forecast", "Get the latest source-backed global Kp forecast.",
+        definitions.add(tool("get_global_kp_forecast", "Get the source-backed global Kp periods that are in progress or still ahead, with the highest upcoming value and the highest per UTC date. ESTIMATED periods here have not ended and count as forecast.",
                 objectMapper.createObjectNode(), List.of()));
         definitions.add(tool("get_three_day_storm_forecast", "Get the latest three-day geomagnetic storm forecast.",
                 objectMapper.createObjectNode(), List.of()));

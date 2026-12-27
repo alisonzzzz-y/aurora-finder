@@ -17,6 +17,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
@@ -65,7 +66,8 @@ class ObservationToolsServiceTest {
                 () -> tools.getNightOutlook(dublin.id(), tonight.plusDays(3)));
         assertEquals(tonight.plusDays(3), unsupported.requestedDate());
         assertEquals(List.of(tonight, tonight.plusDays(1)), unsupported.availableDates());
-        assertSame(kp, tools.getGlobalKpForecast());
+        assertEquals("NOAA", tools.getGlobalKpForecast().source());
+        assertNull(tools.getGlobalKpForecast().highestUpcoming());
         assertSame(storms, tools.getThreeDayStormForecast());
         assertSame(activeWarnings, tools.getActiveGeomagneticWarnings());
         verify(locations).search("Dublin, Ireland");

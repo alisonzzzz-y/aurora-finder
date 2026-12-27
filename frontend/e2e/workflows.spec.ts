@@ -123,6 +123,44 @@ test('assistant answers render bold, lists and links without raw Markdown', asyn
   await expect(answer).not.toContainText('**')
 })
 
+test('assistant is ready to type and shows each new answer', async ({ page }) => {
+  const long = Array.from({ length: 40 }, (_, line) => `Line ${line + 1}`).join('\n\n')
+  let count = 0
+  await page.route('**/api/v1/assistant/chat', route => route.fulfill({ json: { answer: `Answer ${++count} starts here\n\n${long}`, locationCandidates: [] } }))
+  await page.locator('.agent-button').click()
+  const input = page.locator('#assistant-question')
+  await expect(input).toBeFocused()
+  for (const turn of [1, 2]) {
+    await input.fill(`Question ${turn}`)
+    await input.press('Enter')
+    await expect(page.getByText(`Answer ${turn} starts here`)).toBeInViewport()
+    await expect(input).toBeFocused()
+  }
+  await page.locator('.assistant-collapse').click()
+  await page.locator('.agent-button').click()
+  await expect(page.getByText('Answer 2 starts here')).toBeInViewport()
+})
+
+test.describe('touch screen', () => {
+  test.use({ hasTouch: true, isMobile: true })
+  test('opening the assistant does not bring up the keyboard', async ({ page }) => {
+    await page.locator('.agent-button').click()
+    await expect(page.locator('#assistant-question')).toBeVisible()
+    await expect(page.locator('#assistant-question')).not.toBeFocused()
+  })
+})
+
+test('assistant choices use Simplified Chinese names on the Chinese page', async ({ page }) => {
+  await page.route('**/api/v1/assistant/chat', route => route.fulfill({ json: { answer: '你指哪一个？', locationCandidates: [
+    { ...place, name: '都柏林', region: '倫斯特省', subregion: '', country: '爱尔兰' }, { ...other, name: '都柏林', region: '乔治亚', subregion: '', country: '美国' },
+  ] } }))
+  await page.getByRole('button', { name: '简体中文', exact: true }).click()
+  await page.locator('.agent-button').click()
+  await page.locator('#assistant-question').fill('都柏林今晚呢？')
+  await page.locator('#assistant-question').press('Enter')
+  await expect(page.locator('.assistant-location-choice').first()).toHaveText('1. 都柏林, 伦斯特省, 爱尔兰')
+})
+
 test('assistant drag resize and close stay inside usable viewport', async ({ page }) => {
   await page.addStyleTag({ content: 'html { overflow-y: scroll !important; }' })
   await page.locator('.agent-button').click()

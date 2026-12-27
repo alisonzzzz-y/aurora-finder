@@ -14,7 +14,10 @@ final class HourlyCloudClaims {
     // UTC offsets such as UTC+13:00, GMT-5, +05:45 or (−03:00) are not local hours.
     private static final Pattern UTC_OFFSET = Pattern.compile(
             "(?i)\\b(?:UTC|GMT)\\s*[+\\-−±]\\s*\\d{1,2}(?::?\\d{2})?|[+]\\d{1,2}:\\d{2}|\\(\\s*[−-]\\d{1,2}:\\d{2}\\s*\\)");
-    private static final Pattern TIME_JOIN = Pattern.compile("(?i)\\s*(?:-|–|—|~|～|to|until|through|至|到)\\s*");
+    private static final Pattern TIME_JOIN = Pattern.compile("(?i)\\s*(?:-|–|—|~|～|to|until|through|至|到)\\s*"
+            // The end time may name its own day, as in 18:00 至 12月28日 06:00.
+            + "(?:(?:\\d{4}-\\d{2}-\\d{2}|(?:\\d{4}年)?\\d{1,2}月\\d{1,2}[日号]|次日|翌日|第二天|the next (?:day|morning)(?: at)?"
+            + "|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \\d{1,2}(?:,? \\d{4})?,?)\\s*(?:凌晨|清晨|早上|上午)?\\s*)?");
     private static final Pattern PERCENT = Pattern.compile("([0-9]+(?:\\.[0-9]+)?)\\s*[%％]");
     private static final Pattern PERCENT_RANGE = Pattern.compile(
             "(?i)([0-9]+(?:\\.[0-9]+)?)\\s*[%％]?\\s*(?:-|–|—|~|～|to|and|至|到|和)\\s*([0-9]+(?:\\.[0-9]+)?)\\s*[%％]");
