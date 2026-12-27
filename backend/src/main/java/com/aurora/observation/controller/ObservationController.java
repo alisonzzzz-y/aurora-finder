@@ -17,10 +17,7 @@ import com.aurora.observation.service.ObservationFactsService;
 import com.aurora.observation.service.GeomagneticStormForecastService;
 import com.aurora.observation.service.GeomagneticWarningsService;
 import com.aurora.observation.service.WeatherService;
-import com.aurora.observation.record.RunRecordStore;
-import com.aurora.observation.record.RunRecordUnavailableException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.aurora.observation.record.PageRecordWriter;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -33,7 +30,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1")
 public class ObservationController {
-    private static final Logger log = LoggerFactory.getLogger(ObservationController.class);
     private final LocationService locations;
     private final OutlookService outlook;
     private final AuroraMapService auroraMap;
@@ -42,14 +38,12 @@ public class ObservationController {
     private final ObservationFactsService facts;
     private final GeomagneticStormForecastService geomagneticStormForecast;
     private final GeomagneticWarningsService geomagneticWarnings;
-    private final RunRecordStore records;
-    private final com.aurora.observation.monitoring.ObservationHistoryService history;
+    private final PageRecordWriter pageRecords;
 
     public ObservationController(LocationService locations, OutlookService outlook, AuroraMapService auroraMap,
                                  KpIndexService kpIndex, WeatherService weather, ObservationFactsService facts,
                                  GeomagneticStormForecastService geomagneticStormForecast,
-                                 GeomagneticWarningsService geomagneticWarnings, RunRecordStore records,
-                                 com.aurora.observation.monitoring.ObservationHistoryService history) {
+                                 GeomagneticWarningsService geomagneticWarnings, PageRecordWriter pageRecords) {
         this.locations = locations;
         this.outlook = outlook;
         this.auroraMap = auroraMap;
@@ -58,8 +52,7 @@ public class ObservationController {
         this.facts = facts;
         this.geomagneticStormForecast = geomagneticStormForecast;
         this.geomagneticWarnings = geomagneticWarnings;
-        this.records = records;
-        this.history = history;
+        this.pageRecords = pageRecords;
     }
 
     @GetMapping("/locations")
@@ -79,35 +72,18 @@ public class ObservationController {
 
     @GetMapping("/facts/{locationId}")
     public ObservationFactsResponse facts(@PathVariable long locationId) {
-        // Run records are an audit trail. A database outage must not hide the place's source facts.
         Instant startedAt = Instant.now();
         ObservationFactsResponse result;
         try {
             result = facts.forLocation(locationId);
         } catch (RuntimeException failure) {
-            recordFailedLookup(locationId);
+            pageRecords.saveFailure(locationId);
             throw failure;
         }
-        String runId = null;
-        boolean databaseReachable = true;
-        try {
-            runId = records.recordPage(locationId, startedAt, result);
-        } catch (RunRecordUnavailableException failure) {
-            log.error("Page facts are being served without a run record.", failure);
-            databaseReachable = !failure.connectionFailed();
-        }
-        if (databaseReachable) history.capture(result);
+        // Run records are an audit trail. Saving them must neither delay nor hide the place's source facts.
+        String runId = pageRecords.save(locationId, startedAt, result);
         return new ObservationFactsResponse(result.generatedAtUtc(), result.outlook(), result.auroraActivity(),
                 result.cloudForecast(), result.solarDarkness(), result.coverage(), result.sourceStatus(), runId, result.viewingConditions());
-    }
-
-    private void recordFailedLookup(long locationId) {
-        try {
-            String runId = records.begin("PAGE_FACTS", locationId);
-            if (runId != null) records.finish(runId, "FAILED");
-        } catch (RunRecordUnavailableException failure) {
-            log.warn("A failed page lookup could not be recorded.");
-        }
     }
 
     @GetMapping("/aurora-map")

@@ -122,7 +122,9 @@ class JdbcRunRecordStoreTest {
         records.recordFacts(separate, facts());
         records.finish(separate, "COMPLETED");
 
-        RunRecord view = records.find(records.recordPage(2964574L, NOW.minusSeconds(2), facts())).orElseThrow();
+        String id = records.newRunId();
+        records.recordPage(id, 2964574L, NOW.minusSeconds(2), facts());
+        RunRecord view = records.find(id).orElseThrow();
 
         RunRecord expected = records.find(separate).orElseThrow();
         assertEquals(NOW.minusSeconds(2), view.createdAtUtc());
@@ -143,7 +145,7 @@ class JdbcRunRecordStoreTest {
         JdbcRunRecordStore records = store(jdbc, NOW);
 
         var failure = assertThrows(RunRecordUnavailableException.class,
-                () -> records.recordPage(2964574L, NOW, facts()));
+                () -> records.recordPage(records.newRunId(), 2964574L, NOW, facts()));
 
         assertFalse(failure.connectionFailed());
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM evaluation_run", Integer.class));
@@ -225,7 +227,7 @@ class JdbcRunRecordStoreTest {
         JdbcTemplate jdbc = jdbc("jdbc:h2:tcp://127.0.0.1:1/missing");
         assertThrows(RunRecordUnavailableException.class, () -> store(jdbc, NOW).begin("PAGE_FACTS", 1L));
         assertTrue(assertThrows(RunRecordUnavailableException.class,
-                () -> store(jdbc, NOW).recordPage(1L, NOW, facts())).connectionFailed());
+                () -> store(jdbc, NOW).recordPage("run-1", 1L, NOW, facts())).connectionFailed());
     }
 
     private String migrations() {
