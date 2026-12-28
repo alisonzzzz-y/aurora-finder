@@ -245,6 +245,15 @@ test('history gaps preserve chart nodes and layout', async ({ page }) => {
   await expect(page.locator('.history-results')).toContainText('No data')
 })
 
+test('a week of saved history stays inside the page', async ({ page }) => {
+  await page.route('**/api/v1/history/**', route => route.fulfill({ json: { status: 'AVAILABLE', retentionDays: 7, snapshots:
+    Array.from({ length: 7 }, (_, day) => ({ ...snapshot, capturedAt: `2026-10-${20 + day}T09:00:00Z` })),
+  } }))
+  await openSection(page, 'History and observation review')
+  await expect(page.locator('.history-days button')).toHaveCount(7)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
+})
+
 test('timezone search supports keyboard selection and escape', async ({ page }) => {
   await openSection(page, 'Global aurora activity trend')
   await page.locator('.timezone-search-toggle').click()
