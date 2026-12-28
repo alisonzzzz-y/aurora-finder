@@ -1,0 +1,13 @@
+.page-section { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 20px 40px; min-width: 0; padding: 36px 0; scroll-margin-top: 12px; }
+.page-section + .page-section { border-top: 1px solid var(--line); }
+/* The title stays in view while a long section scrolls past. */
+.page-section-heading { position: sticky; top: 24px; align-self: start; min-width: 0; }
+.page-section-title { margin: 0; font-size: 19px; font-weight: 650; line-height: 1.35; letter-spacing: -.01em; }
+.page-section-title:focus { outline: none; }
+.page-section-summary { margin: 8px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.page-section-body { min-width: 0; }
+.section-hint { display: flex; align-items: center; margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+@media (max-width: 900px) {
+  .page-section { grid-template-columns: minmax(0, 1fr); padding: 28px 0; }
+  .page-section-heading { position: static; }
+}

@@ -6,11 +6,11 @@ import { CloudForecastCard } from '../weather/CloudForecastCard'
 import { LocalAuroraActivityCard } from '../aurora/LocalAuroraActivityCard'
 import { NightOutlookCard } from './NightOutlookCard'
 import { NightDarknessChart } from './NightDarknessChart'
-import { Disclosure } from '../Disclosure'
+import { PageSection } from '../PageSection'
 import { cloudRangeText, tonight } from './tonight'
 import './VisualOutlook.css'
 
-/** The place's forecast as closed sections, each with its key result in the title row. */
+/** The place's forecast in titled sections, the first with its key result under the title. */
 export function LocalOutlookDashboard({ facts }: { facts: ObservationFacts }) {
   const { language, t } = useI18n()
   const zh = language === 'zh'
@@ -28,7 +28,7 @@ export function LocalOutlookDashboard({ facts }: { facts: ObservationFacts }) {
   ].filter(Boolean).join(zh ? '，' : ', ')
   return <>
     {facts.sourceStatus !== 'CURRENT' && <p className="source-notice" role="status">{t('dataStatusShort')}{zh ? '：' : ': '}{t(facts.sourceStatus === 'PARTIAL' ? 'sourcesPartialShort' : 'sourceUnavailable')}</p>}
-    {night && <Disclosure id="night-forecast" title={zh ? '三晚的云量与天黑时间' : 'Clouds and darkness for three nights'}
+    {night && <PageSection id="night-forecast" title={zh ? '三晚的云量与天黑时间' : 'Clouds and darkness for three nights'}
       summary={tonightText || (zh ? '逐小时云量，以及天色足够暗的时段' : 'Cloud cover by hour, and when the sky is dark enough')}>
       <div className="local-night-switch" role="group" aria-label={t('chooseNight')}>
         {outlook.nights.map((item, index) => <button type="button" key={item.localDate} aria-pressed={night.localDate === item.localDate} onClick={() => setSelectedIndex(index)}>{index === 0 ? t('tonight') : `${t('nightNumber')}${index + 1}${zh ? '晚' : ''}`}</button>)}
@@ -36,11 +36,11 @@ export function LocalOutlookDashboard({ facts }: { facts: ObservationFacts }) {
       <CloudForecastCard fact={facts.cloudForecast} timezone={outlook.location.timezone} night={night} auroraFact={activity} />
       <NightDarknessChart nights={outlook.nights} timezone={outlook.location.timezone} selectedIndex={selectedIndex} onSelect={setSelectedIndex} />
       <details className="visual-details"><summary>{t('nightDetails')}</summary><NightOutlookCard night={night} index={selectedIndex} timezone={outlook.location.timezone} /><p className="timestamp">{t('generatedAt')} {generatedAt}. {t('localTimeNote')}</p></details>
-    </Disclosure>}
-    <Disclosure id="current-conditions" title={zh ? '此刻的条件是怎么判断的' : 'What the current conditions are based on'}
+    </PageSection>}
+    <PageSection id="current-conditions" title={zh ? '此刻的条件是怎么判断的' : 'What the current conditions are based on'}
       summary={zh ? '云量、天色、附近和远处的极光模型读数' : 'Clouds, darkness, and aurora model readings nearby and far away'}>
       <ViewingConditionsSummary facts={facts} />
       <LocalAuroraActivityCard fact={activity} timezone={outlook.location.timezone} />
-    </Disclosure>
+    </PageSection>
   </>
 }
