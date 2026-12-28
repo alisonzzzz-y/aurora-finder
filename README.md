@@ -1,6 +1,6 @@
 # Aurora Finder
 
-[![Demo: the first view with the global map, a search for Tromsø and its three key facts, the detailed forecast and the Kp chart opened on request, an AI answer, and the switch to Chinese](docs/media/aurora-finder-demo.gif)](https://aurora-finder.vercel.app/aurora-finder-demo.mp4)
+[![Demo: the first view with the global map, a search for Tromsø and its three key facts, the cloud and darkness forecast, the global, live and history sections, an AI answer, and the switch to Chinese](docs/media/aurora-finder-demo.gif)](https://aurora-finder.vercel.app/aurora-finder-demo.mp4)
 
 [Watch the video / 观看视频](https://aurora-finder.vercel.app/aurora-finder-demo.mp4) · Recorded on the live site on 28 December 2026; the wait for the AI answer is shortened. / 2026 年 12 月 28 日录自正式站，AI 等待时间已剪短。
 
