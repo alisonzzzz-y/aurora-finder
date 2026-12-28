@@ -39,15 +39,14 @@ export function ViewingConditionsSummary({ facts, compact = false }: { facts: Ob
     <div className="conditions-sky">
     <div className="conditions-heading">{t('conditionsTitle')}<InfoHint><p>{t('conditionsRules')}</p><p>{t('conditionsProbability')}</p></InfoHint></div>
     <strong className={`conditions-level conditions-${level.toLowerCase()}`}>{t(labels[level])}</strong>
-    <details className="conditions-details">
-      <summary>{t('conditionsDetails')}</summary>
+    <div className="conditions-details">
       {current ? <>
         <div className="conditions-factors"><span>{t('cloudCoverLegend')} {data.cloudPercent}%</span><span>{data.dark ? t('conditionsDark') : t('conditionsNotDark')}</span></div>
         {data.evaluatedAtUtc && <p><time>{time(data.evaluatedAtUtc)}</time> · {t('conditionsSample')}</p>}
       </> : <p>{data && data.level === 'INSUFFICIENT_DATA'
         ? [...new Set(data.reasons.map(reason => reasons[reason] ?? t('conditionsUnknown')))].join(' · ')
         : t('conditionsRefresh')}</p>}
-    </details>
+    </div>
     </div>
     <div className="horizon-activity">
       <div className="conditions-heading">{t('nearbyActivityShort')}<InfoHint>{t('localAuroraNote')}</InfoHint></div>
@@ -56,10 +55,10 @@ export function ViewingConditionsSummary({ facts, compact = false }: { facts: Ob
     <div className="horizon-activity">
       <div className="conditions-heading">{t('horizonTitle')}<InfoHint>{t('horizonRules')}</InfoHint></div>
       <strong>{t(horizonCurrent && horizon?.status === 'CANDIDATE' ? 'horizonCandidate' : horizonCurrent && horizon?.status === 'NO_CANDIDATE' ? 'horizonNone' : 'horizonUnavailable')}</strong>
-      {horizonCurrent && <details className="conditions-details"><summary>{t('conditionsDetails')}</summary>
+      {horizonCurrent && <div className="conditions-details">
       {horizon?.forecastTime && <p><time>{time(horizon.forecastTime)}</time></p>}
       {horizonCurrent && horizon?.status === 'CANDIDATE' && <p>{t(horizon.direction === 'SOUTH' ? 'horizonSouth' : 'horizonNorth')} · {horizon.distanceKm} km · {t('horizonSignal')} {horizon.modelSignal}/100</p>}
-      </details>}
+      </div>}
     </div>
   </div>
 }

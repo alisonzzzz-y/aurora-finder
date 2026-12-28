@@ -44,16 +44,15 @@
 .text-action:hover { text-decoration: underline; text-underline-offset: 3px; }
 .text-action:disabled { color: var(--muted); text-decoration: none; cursor: default; }
 .primary-action:focus-visible, .text-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.panel-details { border-top: 1px solid var(--line); }
-.panel-details > summary { padding: 12px 0; color: var(--text); font-size: 15px; cursor: pointer; }
-.panel-details > summary::marker { color: var(--accent); }
-.panel-details > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.map-column { min-width: 0; }
+.panel-part { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.panel-part > h3 { margin: 0 0 10px; font-size: 15px; font-weight: 620; line-height: 1.4; }
+.map-column { display: grid; gap: 16px; min-width: 0; }
+.map-areas { padding-bottom: 14px; }
+.map-areas .activity-area-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 0 24px; }
 .home-page-shell :is(.aurora-map-panel, .aurora-map-loading-placeholder) { height: clamp(460px, calc(100svh - 180px), 720px); }
 .aurora-map-loading-placeholder { display: grid; place-items: center; border: 1px solid var(--line); border-radius: 12px; background: #12111b; color: var(--muted); font-size: 15px; }
 
-.current-activity-areas { padding: 0 0 12px; }
-.current-activity-areas .section-hint { margin-bottom: 4px; }
+.current-activity-areas .section-hint { margin: 6px 0 10px; }
 .activity-area-list { list-style: none; padding: 0; margin: 0; }
 .activity-area-select { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: center; gap: 3px 10px; width: 100%; padding: 9px 2px; border: 0; border-top: 1px solid var(--line); background: transparent; color: inherit; text-align: left; cursor: pointer; }
 .activity-area-select:hover, .activity-area-select.is-selected { background: color-mix(in srgb, var(--accent) 8%, transparent); }
@@ -64,43 +63,33 @@
 .activity-area-level small { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .activity-areas-message { margin: 0; color: #b7b1c6; font-size: 14px; line-height: 1.5; }
 
-/* The chosen place: its own block, clearly apart from the general information. */
-.place-details { margin-top: 32px; padding: 24px; border: 1px solid var(--accent-strong); border-radius: 16px; background: #131824; scroll-margin-top: 20px; }
-.place-details-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin-bottom: 20px; }
-.place-details-heading h2 { margin: 0; font-size: 22px; line-height: 1.3; overflow-wrap: anywhere; }
+/* The chosen place, marked by the accent colour of its card above. */
+.place-details { margin-top: 48px; scroll-margin-top: 20px; }
+.place-details-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding-bottom: 16px; border-bottom: 1px solid var(--accent-strong); }
+.place-details-heading h2 { margin: 0; font-size: 24px; line-height: 1.3; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .place-details-heading p { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
-.source-notice { margin: 0; padding: 10px 14px; border-left: 3px solid var(--warning); background: #292319; color: #f0d9ad; font-size: 14px; }
-.disclosure-body > .viewing-conditions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; padding-top: 0; }
-.disclosure-body > .viewing-conditions .horizon-activity { margin: 0; padding: 0; border: 0; }
+.source-notice { margin: 20px 0 0; padding: 10px 14px; border-left: 3px solid var(--warning); background: #292319; color: #f0d9ad; font-size: 14px; }
+.page-section-body > .viewing-conditions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; padding-top: 0; }
+.page-section-body > .viewing-conditions .horizon-activity { margin: 0; padding: 0; border: 0; }
 #location-comparison .search-panel { max-width: 640px; margin-bottom: 24px; }
 .activity-peak-forecast ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 0 24px; }
 #aurora-dashboard:focus, #location-details:focus { outline: none; }
 
-/* Everything else stays closed under three plain headings. */
-.more-information { margin-top: 56px; }
-.more-information > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 8px; }
-.more-information > header h2 { margin: 0; font-size: 24px; letter-spacing: -.02em; }
-.more-information > header p { margin: 0; color: var(--muted); font-size: 14px; }
-.section-group { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 12px 24px; padding: 28px 0; }
-.section-group + .section-group { border-top: 1px solid var(--line); }
-.section-group-title { margin: 0; padding-top: 22px; color: var(--accent); font-size: 16px; font-weight: 650; }
+/* The parts that do not depend on a place, under three plain headings. */
+.section-group { margin-top: 56px; }
+.section-group > h2 { margin: 0; padding-bottom: 16px; border-bottom: 1px solid var(--line-strong); font-size: 24px; line-height: 1.3; letter-spacing: -.02em; }
 .aurora-resources { margin-top: 28px; }
 .aurora-resources > h3 { margin: 0; font-size: 16px; }
 @media (max-width: 900px) {
   .home-dashboard-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .home-page-shell :is(.aurora-map-panel, .aurora-map-loading-placeholder) { height: clamp(320px, 56svh, 480px); }
-  .section-group { grid-template-columns: minmax(0, 1fr); }
-  .section-group-title { padding-top: 0; }
-  .disclosure-body > .viewing-conditions { grid-template-columns: minmax(0, 1fr); }
+  .page-section-body > .viewing-conditions { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
   .panel-card { padding: 18px 16px; }
   .panel-search h1 { font-size: 22px; }
-  .place-details { margin-top: 24px; padding: 18px 12px; border-radius: 14px; }
-  .place-details-heading { padding-inline: 4px; }
-  .more-information { margin-top: 40px; }
-  .section-group { padding: 22px 0; }
-  .text-action, .panel-details > summary { min-height: 44px; }
+  .place-details, .section-group { margin-top: 40px; }
+  .text-action { min-height: 44px; }
 }
 
 footer { margin: 48px 0 0; color: #928ca2; font-size: 15.04px; padding-right: 160px; }

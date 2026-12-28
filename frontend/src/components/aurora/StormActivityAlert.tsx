@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getKpIndex } from '../../api/kpIndex'
 import { useI18n } from '../../i18n'
 import { InfoHint } from '../InfoHint'
@@ -10,7 +10,7 @@ import type { KpIndexRecord } from '../../types/kpIndex'
 import './StormActivityAlert.css'
 
 /** The global picture in one look: the latest reading, any strong activity, and more on request. */
-export function StormActivityAlert({ children }: { children?: ReactNode }) {
+export function StormActivityAlert() {
   const { language, t } = useI18n()
   const zh = language === 'zh'
   const [alerts, setAlerts] = useState<StormAlert[]>([])
@@ -91,15 +91,14 @@ export function StormActivityAlert({ children }: { children?: ReactNode }) {
     <div role="status" aria-live="polite">{alerts.length ? alerts.map(alert => <article className={`storm-alert-reading ${kpStormLevel(alert.kp) >= 3 ? 'storm-alert-severe' : ''}`} key={alert.key}>
       <strong>{text(alert)}</strong><time dateTime={alert.start}>{time(alert.start)} – {time(alert.end)}</time>
     </article>) : <p>{zh ? status === 'loading' ? '正在检查活动…' : status === 'unavailable' ? '全球活动数据暂不可用' : '未来 72 小时没有强活动预报' : status === 'loading' ? 'Checking activity…' : status === 'unavailable' ? 'Global activity data is unavailable' : 'No strong activity forecast in the next 72 hours'}</p>}</div>
-    {children}
-    <details className="panel-details">
-      <summary>{zh ? '强活动提醒' : 'Strong activity alerts'}</summary>
+    <div className="panel-part">
+      <h3>{zh ? '强活动提醒' : 'Strong activity alerts'}</h3>
       <div className="alert-actions">
         <button type="button" className="comparison-action" aria-pressed={enabled} onClick={() => { void toggle() }}>{zh ? enabled ? '关闭提醒' : '开启提醒' : enabled ? 'Turn off alerts' : 'Enable alerts'}</button>
         <BackgroundAlerts language={language} />
         <InfoHint>{zh ? '达到 NOAA 的 G1 时提醒，即 Kp 约为 5（4.67 也算）。当前时段使用观测或估算值，未来时段使用预报或估算值。全球活动不代表当地可见概率。数据来源：NOAA。网站打开期间每两分钟检查一次；开启“关闭网页后也提醒”后，服务器每五分钟检查并推送浏览器通知（iPhone 和 iPad 需先把网站添加到主屏幕）。每个时段及等级本次访问只通知一次。' : 'Alerts start at NOAA level G1, about Kp 5 (4.67 counts). Current periods use observed or estimated readings; future periods use forecasts or estimates. Global activity is not a local viewing probability. Source: NOAA. Checks run every two minutes while this page is open. With background alerts on, the server checks every five minutes and sends a browser notification after the page is closed (on iPhone and iPad, add the site to the Home Screen first). Each period and level is notified once per visit.'}</InfoHint>
       </div>
       {notice && <p role="status">{notice}</p>}
-    </details>
+    </div>
   </section>
 }

@@ -4,7 +4,7 @@ import { StormActivityAlert } from '../components/aurora/StormActivityAlert'
 import { ViewingConditionsSummary } from '../components/outlook/ViewingConditionsSummary'
 import { AuroraCameras, ObservationHistory, RegionalActivity, SolarWind } from '../components/monitoring/MonitoringSections'
 import { InfoHint } from '../components/InfoHint'
-import { Disclosure } from '../components/Disclosure'
+import { PageSection } from '../components/PageSection'
 import { PlaceComparison } from '../components/location/PlaceComparison'
 import { LocationSearch } from '../components/location/LocationSearch'
 import { LocalOutlookDashboard } from '../components/outlook/LocalOutlookDashboard'
@@ -35,15 +35,15 @@ type Props = {
 const text = {
   zh: {
     search: '你想在哪里看极光？', details: '查看详细预报', nearby: '比较附近地点', back: '返回地图 ↑', title: '的详细预报', localTime: '当地时间：',
-    nearbySummary: '看看周边哪里云更少', compare: '和其他地点对比', compareSummary: '最多同时比较三个地点', compareAdd: '添加对比地点', more: '更多信息', moreHint: '点开标题查看',
-    forecast: '预报', trendSummary: '过去与未来的 Kp 走势，以及较强的时段', stormSummary: '每天的磁暴等级与官方预警',
+    nearbySummary: '看看周边哪里云更少', compare: '和其他地点对比', compareSummary: '最多同时比较三个地点', compareAdd: '添加对比地点',
+    forecast: '全球预报', trendSummary: '过去与未来的 Kp 走势，以及较强的时段', stormSummary: '每天的磁暴等级与官方预警',
     live: '实时观测', cameras: '极光摄像头', camerasSummary: '加拿大、冰岛和新西兰的直播', solar: '实时太阳风', solarSummary: '风速与磁场方向，来自卫星测量', regional: '区域地磁监测', regionalSummary: '英国测站的每小时地磁活动',
     learn: '历史与入门', guide: '怎么看懂这些数据', guideSummary: '地图、Kp 和当地预报分别说明什么', history: '历史回看与核对', historySummary: '回看最近 7 天保存的城市预报', reportsSummary: '历年收集到的目击报告',
   },
   en: {
     search: 'Where do you want to see aurora?', details: 'View detailed forecast', nearby: 'Compare nearby places', back: 'Back to map ↑', title: 'Detailed forecast for ', localTime: 'Local time: ',
-    nearbySummary: 'Find out where nearby has less cloud', compare: 'Compare with other places', compareSummary: 'Up to three places side by side', compareAdd: 'Add a place to compare', more: 'More information', moreHint: 'Select a title to open it',
-    forecast: 'Forecast', trendSummary: 'Past and upcoming Kp, and the stronger periods', stormSummary: 'Storm level for each day, and official warnings',
+    nearbySummary: 'Find out where nearby has less cloud', compare: 'Compare with other places', compareSummary: 'Up to three places side by side', compareAdd: 'Add a place to compare',
+    forecast: 'Global forecast', trendSummary: 'Past and upcoming Kp, and the stronger periods', stormSummary: 'Storm level for each day, and official warnings',
     live: 'Live observations', cameras: 'Aurora cameras', camerasSummary: 'Streams from Canada, Iceland and New Zealand', solar: 'Live solar wind', solarSummary: 'Speed and magnetic direction, measured by satellite', regional: 'Regional magnetic activity', regionalSummary: 'Hourly activity at a UK station',
     learn: 'History and basics', guide: 'How to read the data', guideSummary: 'What the map, Kp and local forecast each tell you', history: 'History and observation review', historySummary: 'City forecasts saved over the last 7 days', reportsSummary: 'Sightings collected year by year',
   },
@@ -65,21 +65,12 @@ export function LocationSearchPage({ busy, facts, error, onSelect }: Props) {
   const hasLocationRequest = busy || Boolean(facts) || Boolean(error)
   const visibleFacts = !busy && !error && facts && (!mapLocation || facts.outlook.location.id === mapLocation.id) ? facts : null
   const c = text[language]
-  /** Goes to a part of the page. A closed section is opened first. */
   function moveTo(id: string) {
     const target = document.getElementById(id)
     if (!target) return
-    const scroll = () => target.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
-    if (target instanceof HTMLDetailsElement) {
-      // The content is added just after opening. Until then the page may be too short to scroll far enough.
-      const wait = target.open ? 0 : 60
-      target.open = true
-      target.querySelector('summary')?.focus({ preventScroll: true })
-      window.setTimeout(scroll, wait)
-    } else {
-      target.focus({ preventScroll: true })
-      scroll()
-    }
+    const title = target.querySelector<HTMLElement>('.page-section-title')
+    ;(title ?? target).focus({ preventScroll: true })
+    target.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
   }
 
   function showActivityArea(index: number) {
@@ -129,17 +120,17 @@ export function LocationSearchPage({ busy, facts, error, onSelect }: Props) {
           </>}
         </div>}
         <div className="panel-card">
-          <StormActivityAlert>
-            <details className="panel-details"><summary>{t('currentAreasTitle')}</summary>
-              <CurrentActivityAreas points={activityPoints} areaNames={activityAreaNames} data={auroraMap.data} error={auroraMap.error} loading={auroraMap.loading} selectedIndex={selectedActivityIndex} onSelect={showActivityArea} />
-            </details>
-          </StormActivityAlert>
+          <StormActivityAlert />
         </div>
       </div>
       <div className="map-column">
         <Suspense fallback={<div className="aurora-map-loading-placeholder" role="status">{t('loading')}</div>}>
           <AuroraMap data={auroraMap.data} forecastError={auroraMap.error} forecastLoading={auroraMap.loading} activityPoints={activityPoints} activityAreaNames={activityAreaNames} selectedActivityIndex={selectedActivityIndex} onSelectActivity={setSelectedActivityIndex} selectedLocation={mapLocation} />
         </Suspense>
+        <div className="panel-card map-areas">
+          <h2>{t('currentAreasTitle')}</h2>
+          <CurrentActivityAreas points={activityPoints} areaNames={activityAreaNames} data={auroraMap.data} error={auroraMap.error} loading={auroraMap.loading} selectedIndex={selectedActivityIndex} onSelect={showActivityArea} />
+        </div>
       </div>
     </section>
     {(visibleFacts || busy || comparisonPlaces.length > 0) && <section id="location-details" tabIndex={-1} className="place-details" aria-labelledby="location-details-title">
@@ -150,13 +141,13 @@ export function LocationSearchPage({ busy, facts, error, onSelect }: Props) {
         </div>
         <button className="text-action" type="button" onClick={() => moveTo('aurora-dashboard')}>{c.back}</button>
       </header>
-      <div className="disclosure-list">
+      <div>
         {busy && <p role="status">{t('loading')}</p>}
         {visibleFacts && <LocalOutlookDashboard key={`outlook-${visibleFacts.outlook.location.id}`} facts={visibleFacts} />}
-        {visibleFacts && <Disclosure key={`nearby-${visibleFacts.outlook.location.id}`} id="nearby-places" title={c.nearby} summary={c.nearbySummary}>
+        {visibleFacts && <PageSection key={`nearby-${visibleFacts.outlook.location.id}`} id="nearby-places" title={c.nearby} summary={c.nearbySummary}>
           <NearbyComparison origin={visibleFacts.outlook.location} onSelect={location => { selectLocation(location); moveTo('aurora-dashboard') }} />
-        </Disclosure>}
-        <Disclosure key="comparison" id="location-comparison" title={c.compare} summary={c.compareSummary}>
+        </PageSection>}
+        <PageSection key="comparison" id="location-comparison" title={c.compare} summary={c.compareSummary}>
           <LocationSearch busy={false} title={c.compareAdd} buttonLabel={t('compareButton')} onSelect={addComparisonPlace} />
           <PlaceComparison places={comparisonPlaces} limit={comparisonLimit} onSelect={location => {
             selectLocation(location)
@@ -165,34 +156,31 @@ export function LocationSearchPage({ busy, facts, error, onSelect }: Props) {
             setComparisonPlaces(previous => previous.filter(place => place.id !== id))
             setComparisonLimit(false)
           }} />
-        </Disclosure>
+        </PageSection>
       </div>
     </section>}
-    <section className="more-information" aria-labelledby="more-information-title">
-      <header><h2 id="more-information-title">{c.more}</h2><p>{c.moreHint}</p></header>
-      <SectionGroup title={c.forecast}>
-        <Disclosure title={t('globalKpActivity')} summary={c.trendSummary}><LatestAuroraForecast /></Disclosure>
-        <Disclosure title={t('stormOutlookTitle')} summary={c.stormSummary}><NextAuroraStormForecast /></Disclosure>
-      </SectionGroup>
-      <SectionGroup title={c.live}>
-        <Disclosure title={c.cameras} summary={c.camerasSummary} unmountOnClose><AuroraCameras /></Disclosure>
-        <Disclosure title={c.solar} summary={c.solarSummary}><SolarWind /></Disclosure>
-        <Disclosure title={c.regional} summary={c.regionalSummary}><RegionalActivity /></Disclosure>
-      </SectionGroup>
-      <SectionGroup title={c.learn}>
-        <Disclosure title={c.guide} summary={c.guideSummary}><ForecastGuide /><AuroraResources /></Disclosure>
-        <Disclosure title={c.history} summary={c.historySummary}><ObservationHistory key={facts?.outlook.location.id ?? 'default'} facts={facts} /></Disclosure>
-        <Disclosure title={t('historicalReportsTitle')} summary={c.reportsSummary}><HistoricalReportsChart /></Disclosure>
-      </SectionGroup>
-    </section>
+    <SectionGroup title={c.forecast}>
+      <PageSection title={t('globalKpActivity')} summary={c.trendSummary}><LatestAuroraForecast /></PageSection>
+      <PageSection title={t('stormOutlookTitle')} summary={c.stormSummary}><NextAuroraStormForecast /></PageSection>
+    </SectionGroup>
+    <SectionGroup title={c.live}>
+      <PageSection title={c.cameras} summary={c.camerasSummary}><AuroraCameras /></PageSection>
+      <PageSection title={c.solar} summary={c.solarSummary}><SolarWind /></PageSection>
+      <PageSection title={c.regional} summary={c.regionalSummary}><RegionalActivity /></PageSection>
+    </SectionGroup>
+    <SectionGroup title={c.learn}>
+      <PageSection title={c.guide} summary={c.guideSummary}><ForecastGuide /><AuroraResources /></PageSection>
+      <PageSection title={c.history} summary={c.historySummary}><ObservationHistory key={facts?.outlook.location.id ?? 'default'} facts={facts} /></PageSection>
+      <PageSection title={t('historicalReportsTitle')} summary={c.reportsSummary}><HistoricalReportsChart /></PageSection>
+    </SectionGroup>
   </>
 }
 
 function SectionGroup({ title, children }: { title: string; children: ReactNode }) {
-  return <div className="section-group" role="group" aria-label={title}>
-    <p className="section-group-title">{title}</p>
-    <div className="disclosure-list">{children}</div>
-  </div>
+  return <section className="section-group" aria-label={title}>
+    <h2>{title}</h2>
+    {children}
+  </section>
 }
 
 function ForecastGuide() {
