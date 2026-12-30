@@ -176,7 +176,12 @@ test.describe('on a phone', () => {
     await panel.locator('.comparison-map').click()
     await expect(panel).toBeHidden()
     await expect(page.locator('.map-sidebar-location-panel h2')).toContainText('Dublin')
-    await expect(page.locator('.menu-button')).toBeInViewport()
+    // Once the scrolling is over, the header with the menu button is in view again.
+    await expect.poll(() => page.evaluate(() => new Promise<number>(resolve => {
+      const before = scrollY
+      setTimeout(() => resolve(scrollY === before ? before : -1), 200)
+    }))).toBe(0)
+    await expect(page.locator('.menu-button')).toBeInViewport({ ratio: 1 })
   })
 
   test('a hint inside the menu panel is shown on top and closes on a touch elsewhere', async ({ page }) => {

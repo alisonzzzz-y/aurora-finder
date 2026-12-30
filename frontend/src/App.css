@@ -92,6 +92,8 @@
   .page-section-body > .viewing-conditions { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
+  /* Leaves room for the header, so its menu button stays in view. */
+  .home-dashboard-grid { scroll-margin-top: 90px; }
   .panel-card { padding: 18px 16px; }
   .panel-search h1 { font-size: 22px; }
   .place-details, .section-group { margin-top: 40px; }
