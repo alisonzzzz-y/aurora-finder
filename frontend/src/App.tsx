@@ -8,6 +8,7 @@ import { AssistantChatPanel } from './components/assistant/AssistantChatPanel'
 import './App.css'
 import { isProductionApiConfigured } from './api/apiUrl'
 import { hasSlowRequest, subscribeSlowRequests } from './api/slowRequests'
+import { usePhoneLayout } from './hooks/usePhoneLayout'
 
 function AppContent() {
   const { language, setLanguage, t } = useI18n()
@@ -15,6 +16,8 @@ function AppContent() {
   const [facts, setFacts] = useState<ObservationFacts | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const phone = usePhoneLayout()
+  const [panel, setPanel] = useState<string | null>(null)
   const outlookRequest = useRef<AbortController | null>(null)
 
   useEffect(() => () => outlookRequest.current?.abort(), [])
@@ -80,12 +83,13 @@ function AppContent() {
           <button type="button" aria-label="English" aria-pressed={language === 'en'} className={language === 'en' ? 'active' : ''} onClick={() => setLanguage('en')}>EN</button>
           <button type="button" aria-label="简体中文" aria-pressed={language === 'zh'} className={language === 'zh' ? 'active' : ''} onClick={() => setLanguage('zh')}>中文</button>
         </div>
+        {phone && <button type="button" className="menu-button" aria-haspopup="dialog" aria-expanded={panel !== null} aria-label={language === 'zh' ? '更多数据' : 'More data'} onClick={() => setPanel('menu')}><span aria-hidden="true" /></button>}
       </div>
     </header>
     {!isProductionApiConfigured && <p className="deployment-config-alert" role="alert">{t('apiOriginMissing')}</p>}
     {backendWaking && <p className="backend-waking-notice" role="status">{t('backendWaking')}</p>}
     <main>
-      <LocationSearchPage busy={busy} facts={facts} error={error} onSelect={selectLocation} />
+      <LocationSearchPage busy={busy} facts={facts} error={error} onSelect={selectLocation} phone={phone} panel={panel} onPanel={setPanel} />
     </main>
     <AssistantChatPanel locationId={selectedLocationId} />
     <footer>{t('footer')}</footer>

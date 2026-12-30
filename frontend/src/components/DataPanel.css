@@ -1,0 +1,20 @@
+.data-panel { box-sizing: border-box; width: min(360px, 88vw); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; padding: 0; border: 0; border-left: 1px solid var(--line); background: var(--page); color: var(--text); }
+.data-panel-wide { width: 100vw; border-left: 0; }
+.data-panel::backdrop { background: #06050ab8; }
+html:has(.data-panel[open]) { overflow: hidden; }
+.data-panel-content { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+.data-panel-content > header { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--line); }
+.data-panel-wide .data-panel-content > header { padding-left: 4px; }
+.data-panel-content > header h2 { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; }
+.data-panel-content > header h2:focus { outline: none; }
+.data-panel-back, .data-panel-close { flex: 0 0 auto; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--accent); font-size: 28px; line-height: 1; cursor: pointer; }
+.data-panel-back:focus-visible, .data-panel-close:focus-visible, .data-panel nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.data-panel-body { min-width: 0; padding: 16px 16px 40px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+.data-panel-summary { margin: 0 0 18px; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.data-panel nav + nav { margin-top: 24px; }
+.data-panel nav h3 { margin: 0 0 4px; color: var(--accent); font-size: 14px; font-weight: 650; }
+.data-panel nav ul { margin: 0; padding: 0; list-style: none; }
+.data-panel nav li { border-bottom: 1px solid var(--line); }
+.data-panel nav button { display: grid; gap: 3px; width: 100%; min-height: 56px; padding: 10px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.data-panel nav button strong { font-size: 16px; font-weight: 620; }
+.data-panel nav button span { color: var(--muted); font-size: 14px; line-height: 1.4; }
