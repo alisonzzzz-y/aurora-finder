@@ -169,9 +169,9 @@ export function LocationSearchPage({ busy, facts, error, onSelect }: Props) {
       <PageSection title={c.regional} summary={c.regionalSummary}><RegionalActivity /></PageSection>
     </SectionGroup>
     <SectionGroup title={c.learn}>
-      <PageSection title={c.guide} summary={c.guideSummary}><ForecastGuide /><AuroraResources /></PageSection>
       <PageSection title={c.history} summary={c.historySummary}><ObservationHistory key={facts?.outlook.location.id ?? 'default'} facts={facts} /></PageSection>
       <PageSection title={t('historicalReportsTitle')} summary={c.reportsSummary}><HistoricalReportsChart /></PageSection>
+      <PageSection title={c.guide} summary={c.guideSummary}><ForecastGuide /><AuroraResources /></PageSection>
     </SectionGroup>
   </>
 }

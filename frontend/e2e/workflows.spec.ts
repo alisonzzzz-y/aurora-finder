@@ -58,6 +58,7 @@ test('choosing a place opens its details at once and keeps focus, without naviga
 test('every section has a visible title and shows its content without a click', async ({ page }) => {
   await expect(page.locator('.section-group > h2')).toHaveText(['Global forecast', 'Live observations', 'History and basics'])
   await expect(page.locator('.page-section')).toHaveCount(8)
+  await expect(page.locator('.page-section-title').last()).toHaveText('How to read the data')
   await expect(page.locator('details:not(.maplibregl-ctrl)')).toHaveCount(0)
   for (const section of await page.locator('.page-section').all()) {
     await expect(section.locator('.page-section-title')).toBeVisible()
