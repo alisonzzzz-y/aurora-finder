@@ -1,0 +1,12 @@
+.nights-ahead { display: grid; gap: 12px; margin-top: 14px; }
+.night-card { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-raised); }
+.night-card header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.night-card h3 { margin: 0; font-size: 18px; font-weight: 650; }
+.night-card header span { color: var(--muted); font-size: 14px; }
+.night-card dl { display: grid; gap: 10px; margin: 12px 0 0; }
+.night-card dl > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; }
+.night-card dt { color: var(--muted); font-size: 15px; }
+.night-card dd { margin: 0 0 0 auto; text-align: right; font-size: 15px; }
+.night-card dd strong { font-size: 17px; font-weight: 650; }
+.night-card dd small { margin-left: 4px; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.nights-note { display: flex; align-items: flex-start; justify-content: space-between; margin: 2px 0 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
